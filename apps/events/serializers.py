@@ -7,15 +7,41 @@ from .services import find_speaker_conflicts, find_track_conflict
 
 class EventSerializer(serializers.ModelSerializer):
     organizer = serializers.PrimaryKeyRelatedField(read_only=True)
+    registered_count = serializers.SerializerMethodField()
+    available_seats = serializers.SerializerMethodField()
 
     class Meta:
         model = Event
         fields = (
             "id", "title", "description", "venue_name", "venue_address", "city",
-            "capacity", "start_time", "end_time", "status", "organizer",
+            "capacity", "registered_count", "available_seats",
+            "start_time", "end_time", "status", "organizer",
             "created_at", "updated_at",
         )
         read_only_fields = ("id", "organizer", "created_at", "updated_at")
+
+    def _confirmed(self, obj):
+        # `registered_count` is annotated by the view (no N+1); fall back to a query
+        # for objects that did not come from the annotated queryset (e.g. after create).
+        count = getattr(obj, "registered_count", None)
+        if count is None:
+            count = obj.registrations.filter(status="confirmed").count()
+        return count
+
+    def get_registered_count(self, obj) -> int:
+        return self._confirmed(obj)
+
+    def get_available_seats(self, obj) -> int:
+        return max(obj.capacity - self._confirmed(obj), 0)
+
+    def validate_capacity(self, value):
+        if self.instance:
+            confirmed = self.instance.registrations.filter(status="confirmed").count()
+            if value < confirmed:
+                raise serializers.ValidationError(
+                    f"Capacity cannot be lower than the {confirmed} confirmed registrations."
+                )
+        return value
 
     def validate(self, attrs):
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))

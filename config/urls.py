@@ -11,6 +11,7 @@ def health(request):
 api_v1 = [
     path("auth/", include("apps.accounts.urls")),
     path("", include("apps.events.urls")),
+    path("", include("apps.registrations.urls")),
 ]
 
 urlpatterns = [

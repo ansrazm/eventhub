@@ -1,0 +1,54 @@
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound
+
+from apps.events.models import Event
+
+from .exceptions import AlreadyRegistered, EventFull, RegistrationClosed
+from .models import Registration
+
+
+def register_user(event_id, user) -> Registration:
+    """Register `user` for the event, enforcing capacity and uniqueness.
+
+    The event row is locked (SELECT ... FOR UPDATE) for the whole transaction, so
+    concurrent requests for the last seat are serialised: exactly one wins, the rest
+    get a clean 409 instead of overbooking the event.
+    """
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event_id)
+
+        if event.status != Event.Status.PUBLISHED:
+            raise RegistrationClosed(f"Registration is closed: the event is {event.status}.")
+        if event.end_time <= timezone.now():
+            raise RegistrationClosed("Registration is closed: the event has already ended.")
+
+        existing = Registration.objects.filter(event=event, user=user).first()
+        if existing and existing.status == Registration.Status.CONFIRMED:
+            raise AlreadyRegistered()
+
+        confirmed = event.registrations.filter(status=Registration.Status.CONFIRMED).count()
+        if confirmed >= event.capacity:
+            raise EventFull()
+
+        if existing:  # re-registering after a cancellation reuses the same row
+            existing.status = Registration.Status.CONFIRMED
+            existing.cancelled_at = None
+            existing.save(update_fields=["status", "cancelled_at"])
+            return existing
+        return Registration.objects.create(event=event, user=user)
+
+
+def cancel_registration(event_id, user) -> Registration:
+    with transaction.atomic():
+        reg = (
+            Registration.objects.select_for_update()
+            .filter(event_id=event_id, user=user, status=Registration.Status.CONFIRMED)
+            .first()
+        )
+        if not reg:
+            raise NotFound("You have no active registration for this event.")
+        reg.status = Registration.Status.CANCELLED
+        reg.cancelled_at = timezone.now()
+        reg.save(update_fields=["status", "cancelled_at"])
+        return reg

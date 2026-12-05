@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import viewsets
 
 from .exceptions import ScheduleConflict
@@ -28,7 +28,13 @@ class EventViewSet(viewsets.ModelViewSet):
     ordering_fields = ("start_time", "capacity", "created_at")
 
     def get_queryset(self):
-        return visible_events(self.request.user).select_related("organizer")
+        return (
+            visible_events(self.request.user)
+            .select_related("organizer")
+            .annotate(
+                registered_count=Count("registrations", filter=Q(registrations__status="confirmed"))
+            )
+        )
 
     def perform_create(self, serializer):
         serializer.save(organizer=self.request.user)

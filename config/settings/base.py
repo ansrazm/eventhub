@@ -108,4 +108,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Backend API for managing technical events, tracks, sessions and attendee registrations.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "EventStatusEnum": "apps.events.models.Event.Status",
+        "RegistrationStatusEnum": "apps.registrations.models.Registration.Status",
+    },
 }
