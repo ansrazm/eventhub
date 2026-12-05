@@ -1,48 +1,217 @@
 # EventHub API
 
-Django 5 + DRF + PostgreSQL + JWT backend for managing technical events, tracks, sessions and attendee registrations.
+REST API for managing technical conferences: events, tracks, sessions, speakers and attendee registration.
+Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authentication**.
 
-> Status: **Part 1 (foundation)** — project setup, Docker, JWT auth, data model + migrations.
-> Part 2 adds CRUD endpoints, conflict validation and registration logic; Part 3 adds tests, docs, throttling and CI.
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
+## Highlights
+
+- **Correctness enforced in the database, not just in Python.** Session overlaps within a track are rejected by a PostgreSQL
+  `EXCLUDE` constraint; duplicate registrations by a `UNIQUE` constraint; date/capacity sanity by `CHECK` constraints.
+  The API validates first (clear 400/409 messages) and the database is the last line of defence against races.
+- **No overbooking under concurrency.** Registration locks the event row (`SELECT ... FOR UPDATE`) inside a transaction.
+  The test suite hammers it with real threads (12 users racing for 3 seats ⇒ exactly 3 succeed).
+- **Role-based permissions** with object-level ownership checks, plus draft/cancelled events hidden from outsiders.
+- **Production hygiene:** rate limiting, request-id access logging, OpenAPI docs, Docker, CI with a coverage gate.
 
 ## Quick start (Docker)
+
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
-- API root: http://localhost:8000/api/v1/
-- Swagger: http://localhost:8000/api/docs/
-- Health: http://localhost:8000/health/
 
-Create an admin: `docker compose exec web python manage.py createsuperuser`
+| URL | What |
+|---|---|
+| http://localhost:8000/api/docs/ | Swagger UI (interactive, supports Bearer auth) |
+| http://localhost:8000/api/schema/ | OpenAPI 3 schema |
+| http://localhost:8000/admin/ | Django admin |
+| http://localhost:8000/health/ | Health check |
 
-## Local (without Docker)
+Migrations run automatically on container start (`entrypoint.sh`).
+
+Make yourself an organizer (self-registration only ever creates attendees, see *Decisions*):
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # set DATABASE_URL host to localhost
-python manage.py migrate
+docker compose exec web python manage.py createsuperuser          # staff user, or:
+docker compose exec web python manage.py shell -c \
+  "from apps.accounts.models import User; User.objects.filter(username='YOU').update(role='organizer')"
+```
+
+## Local setup (without Docker)
+
+Requires Python 3.12+ and PostgreSQL 14+.
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env        # set DATABASE_URL, e.g. postgres://user:pass@localhost:5432/eventhub
+python manage.py migrate    # also enables the btree_gist extension (needs a role allowed to CREATE EXTENSION)
 python manage.py runserver
 ```
 
-## Auth endpoints (`/api/v1/auth/`)
-| Method | Path | Description |
+### Environment variables
+
+| Variable | Default | Description |
 |---|---|---|
-| POST | `register/` | Create attendee account |
-| POST | `token/` | Obtain access + refresh JWT |
-| POST | `token/refresh/` | Refresh access token |
-| GET | `me/` | Current user |
+| `SECRET_KEY` | *(required)* | Django secret key |
+| `DEBUG` | `False` | Debug mode |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
+| `DATABASE_URL` | *(required)* | e.g. `postgres://user:pass@host:5432/db` |
+| `DJANGO_SETTINGS_MODULE` | `config.settings.dev` | `dev` / `prod` / `test` |
+| `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
+| `THROTTLE_ANON` / `THROTTLE_USER` / `THROTTLE_AUTH` | `60/min` / `240/min` / `10/min` | Rate limits |
+| `LOG_LEVEL` | `INFO` | Level of the `apps` logger |
 
-## Data model
-- **User** (custom): `role` = attendee | organizer
-- **Event**: venue, capacity, start/end, status. CHECK `end > start`, `capacity > 0`
-- **Track**: belongs to Event; unique `(event, name)`
-- **Speaker** ↔ **Session** (M2M)
-- **Session**: belongs to Event + Track. CHECK `end > start`; PostgreSQL `ExclusionConstraint` prevents overlapping sessions in the same track (back-to-back allowed, `[)` bounds). Requires the `btree_gist` extension (created by migration).
-- **Registration**: unique `(event, user)` prevents duplicates; status confirmed | cancelled
+## API overview
 
-## Decisions / assumptions
-- Self-registration always creates an `attendee`; organizers are promoted by an admin (prevents privilege escalation).
-- Conflict prevention is enforced at both API-validation level and database level.
-- Capacity will be enforced with `select_for_update()` inside a transaction (Part 2).
-- API is versioned under `/api/v1/`.
+Base path: **`/api/v1/`** (see *API versioning*). Full, always-current reference: **Swagger UI at `/api/docs/`**.
+
+### Authentication
+
+```bash
+# 1. register (always creates an "attendee")
+curl -X POST localhost:8000/api/v1/auth/register/ -H 'Content-Type: application/json' \
+  -d '{"username":"ayu","email":"ayu@example.com","password":"Str0ng-Passw0rd!"}'
+
+# 2. get tokens
+curl -X POST localhost:8000/api/v1/auth/token/ -H 'Content-Type: application/json' \
+  -d '{"username":"ayu","password":"Str0ng-Passw0rd!"}'
+# => {"access": "...", "refresh": "..."}
+
+# 3. call the API
+curl localhost:8000/api/v1/auth/me/ -H 'Authorization: Bearer <access>'
+```
+
+### Endpoints
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| POST | `/auth/register/` | anyone | Create attendee account |
+| POST | `/auth/token/`, `/auth/token/refresh/` | anyone | Obtain / refresh JWT |
+| GET | `/auth/me/` | user | Current user |
+| GET | `/events/` | anyone | List events (published only for outsiders) |
+| POST | `/events/` | organizer | Create event (caller becomes owner) |
+| GET/PUT/PATCH/DELETE | `/events/{id}/` | read: anyone, write: owner/staff | Event detail |
+| GET/POST | `/tracks/` | read: anyone, write: owner/staff | Tracks (`?event=`) |
+| GET/PUT/PATCH/DELETE | `/tracks/{id}/` | owner/staff | |
+| GET/POST/... | `/speakers/` | read: anyone, write: organizer | Speakers |
+| GET/POST | `/sessions/` | read: anyone, write: event owner/staff | Sessions (`?event=&track=&speaker=`) |
+| GET/PUT/PATCH/DELETE | `/sessions/{id}/` | owner/staff | |
+| POST | `/events/{id}/register/` | user | Take a seat |
+| DELETE | `/events/{id}/register/` | user | Cancel own registration |
+| GET | `/events/{id}/attendees/` | event owner/staff | Attendee list |
+| GET | `/me/registrations/` | user | My registrations (`?status=`) |
+
+**Filtering / search / ordering** (all list endpoints): `?search=`, `?ordering=`, plus
+events: `status, city, venue, organizer, start_after, start_before`; sessions: `event, track, speaker, start_after, start_before`.
+Lists are paginated (`?page=`, 20 per page).
+
+### Errors and status codes
+
+| Code | Meaning | Example |
+|---|---|---|
+| 400 | Invalid input | `end_time` before `start_time`, session outside the event window, capacity < confirmed registrations |
+| 401 | Missing/invalid token | |
+| 403 | Authenticated but not allowed | attendee creating an event, editing someone else's event |
+| 404 | Not found *or not visible* | draft events are 404 for outsiders (no information leak) |
+| 409 | Conflicts with current state | overlapping session, double-booked speaker, event full, already registered, registration closed |
+| 429 | Rate limited | includes a `Retry-After` header |
+
+Error bodies are field-keyed for validation errors (`{"end_time": ["..."]}`) and `{"detail": "..."}` otherwise.
+409 messages are specific (`This event is full.`, `You are already registered for this event.`,
+`Overlaps with session 'X' (...) in track 'Y'.`). Every response includes an `X-Request-ID` header for tracing.
+
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest                                  # runs against PostgreSQL (needs DATABASE_URL), prints coverage
+pytest tests/test_concurrency.py        # race-condition tests only
+pytest --cov-fail-under=90              # what CI enforces
+```
+
+With Docker: `docker compose exec web pip install -r requirements-dev.txt && docker compose exec web pytest`.
+
+The suite (~87 tests, ~99% coverage) covers: auth flows, permissions, every overlap shape for session conflicts,
+speaker double-booking, capacity/duplicate/cancel/re-register rules, DB-level constraints exercised directly through the ORM,
+throttling, logging, a query-count guard against N+1, and **multi-threaded race tests** against real PostgreSQL.
+Tests deliberately use PostgreSQL (not SQLite) because the core guarantees depend on `EXCLUDE` constraints and row locks.
+
+## Project structure
+
+```
+config/            settings (base/dev/prod/test), root urls
+apps/accounts/     custom User (role), register/JWT/me
+apps/events/       Event, Track, Speaker, Session, scheduling rules (services.py), permissions, filters
+apps/registrations/ Registration, capacity/duplicate logic (services.py), attendee endpoints
+apps/common/       request-id logging + access-log middleware
+tests/             pytest suite
+docs/ERD.md        database schema diagram + constraints
+```
+
+## Decisions and assumptions
+
+- **Roles.** `attendee` (default) and `organizer`. Self-registration can never create an organizer (prevents privilege
+  escalation); an admin promotes users. Django `is_staff` users can manage everything.
+- **Ownership.** Organizers can only modify events they own (and the tracks/sessions inside them). Speakers are a shared pool
+  that any organizer can manage.
+- **Visibility.** `draft` and `cancelled` events are visible only to their owner and staff.
+- **Session rules.** A session must lie within its event's start/end; the track must belong to the same event; sessions in the
+  same track cannot overlap (back-to-back is fine); a speaker cannot be in two overlapping sessions anywhere.
+  Scheduling conflicts are **409**, malformed input is **400**.
+- **Registration.** One seat per user per event. Cancelling frees the seat; re-registering reuses the same row (history is kept
+  via `cancelled_at`). Registration is closed for non-published events and after the event ends.
+- **Capacity.** Cannot be lowered below the number of confirmed registrations.
+- **Times** are stored and returned in UTC (`USE_TZ=True`); clients send ISO-8601 with offset.
+- **Django 5.1+** (the brief says 5.0+) because `CheckConstraint(condition=...)` is the non-deprecated spelling.
+- Waitlists, e-mail notifications and payment are out of scope.
+
+## Third-party libraries (and why)
+
+| Library | Why |
+|---|---|
+| `djangorestframework` | Required: API layer, serializers, permissions, throttling |
+| `djangorestframework-simplejwt` | Required: standard, well-maintained JWT implementation (access/refresh) |
+| `psycopg[binary]` | PostgreSQL driver (v3), needed for range types / `EXCLUDE` constraints via `django.contrib.postgres` |
+| `django-environ` | 12-factor config from env vars / `.env`, incl. `DATABASE_URL` parsing |
+| `django-filter` | Declarative filtering without hand-written query-param parsing |
+| `drf-spectacular` | OpenAPI 3 schema + Swagger UI; schema is validated in CI |
+| `gunicorn` | Production WSGI server |
+| `pytest`, `pytest-django`, `pytest-cov` | Test runner, Django integration, coverage gate |
+| `ruff` (CI only) | Fast linter/import sorter |
+
+## Performance notes
+
+- Seat counts use a single annotated query (`Count(..., filter=...)`) so event lists are O(1) queries; a test guards against N+1.
+- `select_related`/`prefetch_related` on sessions, tracks and registrations.
+- Targeted indexes for the hot paths (see `docs/ERD.md`).
+- Conflict detection is a single indexed range query per track/speaker.
+
+## Rate limiting
+
+DRF throttling: anonymous per IP (`60/min`), authenticated per user (`240/min`), and a strict `auth` scope
+(`10/min`) on register / token / refresh to slow credential stuffing. Rates are configurable via env.
+Behind a reverse proxy set `NUM_PROXIES` appropriately so client IPs are identified correctly.
+
+## Logging
+
+One access-log line per request (`METHOD path -> status in ms user=ID`, WARNING for 4xx/5xx) and business-event logs
+(registration created/cancelled, event full, schedule conflicts). Every line carries a request id, which is also returned as
+`X-Request-ID` (an incoming, well-formed `X-Request-ID` is honoured so traces can span services).
+
+## API versioning
+
+URL-based: everything lives under `/api/v1/`. Breaking changes ship as `/api/v2/` with its own router/serializers, mounted
+alongside v1 in `config/urls.py` (`api_v1`, later `api_v2`), so existing clients keep working while they migrate.
+Additive changes (new fields/endpoints) stay in v1.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`): ruff lint → Django check → "no missing migrations" → OpenAPI schema validation
+(`--fail-on-warn`) → pytest on a PostgreSQL service with a **90% coverage gate** → Docker image build.
+
+## Database schema
+
+See [`docs/ERD.md`](docs/ERD.md) (Mermaid ER diagram, constraints and indexes).
