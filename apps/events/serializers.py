@@ -1,8 +1,12 @@
+import logging
+
 from rest_framework import serializers
 
 from .exceptions import ScheduleConflict
 from .models import Event, Session, Speaker, Track
 from .services import find_speaker_conflicts, find_track_conflict
+
+logger = logging.getLogger(__name__)
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -136,10 +140,12 @@ class SessionSerializer(serializers.ModelSerializer):
         exclude_pk = inst.pk if inst else None
         clash = find_track_conflict(track, start, end, exclude_pk)
         if clash:
+            logger.warning("track conflict track=%s new=[%s,%s] existing_session=%s", track.pk, start, end, clash.pk)
             raise ScheduleConflict({"track": f"Overlaps with session {_fmt(clash)} in track '{track.name}'."})
 
         speaker_clashes = find_speaker_conflicts(speakers, start, end, exclude_pk)
         if speaker_clashes:
+            logger.warning("speaker conflict speakers=%s new=[%s,%s]", [sp.pk for sp in speaker_clashes], start, end)
             raise ScheduleConflict(
                 {
                     "speakers": [
