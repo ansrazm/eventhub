@@ -45,7 +45,9 @@ def register_user(event_id, user) -> Registration:
             logger.info("registration reactivated event=%s user=%s", event.pk, user.pk)
             return existing
         reg = Registration.objects.create(event=event, user=user)
-        logger.info("registration created event=%s user=%s seat=%s/%s", event.pk, user.pk, confirmed + 1, event.capacity)
+        logger.info(
+            "registration created event=%s user=%s seat=%s/%s", event.pk, user.pk, confirmed + 1, event.capacity
+        )
         return reg
 
 

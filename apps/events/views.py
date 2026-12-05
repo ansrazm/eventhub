@@ -85,7 +85,7 @@ class SessionViewSet(viewsets.ModelViewSet):
                 serializer.save()
         except IntegrityError as exc:
             if "no_overlapping_sessions_in_track" in str(exc):
-                raise ScheduleConflict({"track": "Another session was just booked in this slot."})
+                raise ScheduleConflict({"track": "Another session was just booked in this slot."}) from exc
             raise
 
     def perform_create(self, serializer):

@@ -1,4 +1,5 @@
 from django.urls import path
+
 from .views import MeView, RegisterView, ThrottledTokenObtainPairView, ThrottledTokenRefreshView
 
 urlpatterns = [

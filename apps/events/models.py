@@ -110,6 +110,9 @@ class Session(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return self.title
+
     def clean(self):
         errors = {}
         if self.start_time and self.end_time and self.end_time <= self.start_time:
@@ -118,6 +121,3 @@ class Session(models.Model):
             errors["track"] = "Track does not belong to this event."
         if errors:
             raise ValidationError(errors)
-
-    def __str__(self):
-        return self.title

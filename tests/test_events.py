@@ -1,6 +1,6 @@
 import pytest
 
-from apps.events.models import Event, Speaker, Track
+from apps.events.models import Event
 from apps.registrations.models import Registration
 
 from .conftest import at, client_for
@@ -52,7 +52,8 @@ def test_organizer_creates_event_and_is_owner(org_client, organizer):
 
 
 def test_event_end_before_start_rejected(org_client):
-    res = org_client.post(EVENTS, event_payload(start_time=at(12).isoformat(), end_time=at(10).isoformat()), format="json")
+    bad = event_payload(start_time=at(12).isoformat(), end_time=at(10).isoformat())
+    res = org_client.post(EVENTS, bad, format="json")
     assert res.status_code == 400 and "end_time" in res.data
 
 

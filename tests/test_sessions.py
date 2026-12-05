@@ -17,7 +17,8 @@ def body(event, track, start, end, **over):
 
 
 def test_create_session_with_speakers(org_client, event, track_a, speaker, speaker2):
-    res = org_client.post(SESSIONS, body(event, track_a, at(10), at(11), speakers=[speaker.pk, speaker2.pk]), format="json")
+    payload = body(event, track_a, at(10), at(11), speakers=[speaker.pk, speaker2.pk])
+    res = org_client.post(SESSIONS, payload, format="json")
     assert res.status_code == 201
     assert {s["name"] for s in res.data["speakers_detail"]} == {"Ada Lovelace", "Alan Turing"}
 
@@ -89,7 +90,8 @@ def test_patch_does_not_conflict_with_itself(org_client, event, track_a):
 def test_update_into_occupied_slot_is_409(org_client, event, track_a):
     org_client.post(SESSIONS, body(event, track_a, at(10), at(11)), format="json")
     sid = org_client.post(SESSIONS, body(event, track_a, at(12), at(13)), format="json").data["id"]
-    res = org_client.patch(f"{SESSIONS}{sid}/", {"start_time": at(10, 30).isoformat(), "end_time": at(11, 30).isoformat()}, format="json")
+    move = {"start_time": at(10, 30).isoformat(), "end_time": at(11, 30).isoformat()}
+    res = org_client.patch(f"{SESSIONS}{sid}/", move, format="json")
     assert res.status_code == 409
 
 
