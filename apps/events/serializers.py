@@ -19,6 +19,7 @@ class EventSerializer(serializers.ModelSerializer):
             "created_at", "updated_at",
         )
         read_only_fields = ("id", "organizer", "created_at", "updated_at")
+        extra_kwargs = {"capacity": {"min_value": 1}}
 
     def _confirmed(self, obj):
         # `registered_count` is annotated by the view (no N+1); fall back to a query

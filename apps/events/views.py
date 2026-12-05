@@ -26,6 +26,8 @@ class EventViewSet(viewsets.ModelViewSet):
     filterset_class = EventFilter
     search_fields = ("title", "description", "venue_name", "city")
     ordering_fields = ("start_time", "capacity", "created_at")
+    # Explicit: annotate(Count) drops Meta.ordering, which would make pagination unstable.
+    ordering = ("start_time", "id")
 
     def get_queryset(self):
         return (
