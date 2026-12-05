@@ -1,0 +1,119 @@
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Count, Prefetch, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from rest_framework.exceptions import NotFound
+
+from apps.events.models import Event, Session, Track
+from apps.events.views import visible_events
+from apps.registrations import services
+from apps.registrations.exceptions import RegistrationConflict
+from apps.registrations.models import Registration
+
+from .forms import SignupForm
+
+
+def _events_with_counts(user):
+    return visible_events(user).annotate(
+        registered_count=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED))
+    )
+
+
+def event_list(request):
+    qs = _events_with_counts(request.user).select_related("organizer")
+    q = request.GET.get("q", "").strip()
+    city = request.GET.get("city", "").strip()
+    show_past = request.GET.get("when") == "all"
+
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q))
+    if city:
+        qs = qs.filter(city__iexact=city)
+    if not show_past:
+        qs = qs.filter(end_time__gte=timezone.now())
+    qs = qs.order_by("start_time", "id")
+
+    cities = (
+        visible_events(request.user).exclude(city="").order_by("city").values_list("city", flat=True).distinct()
+    )
+    page = Paginator(qs, 9).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(request, "web/event_list.html", {
+        "page": page, "q": q, "city": city, "show_past": show_past, "cities": cities,
+        "querystring": query.urlencode(),
+    })
+
+
+def event_detail(request, pk):
+    event = get_object_or_404(_events_with_counts(request.user).select_related("organizer"), pk=pk)
+    tracks = Track.objects.filter(event=event).prefetch_related(
+        Prefetch("sessions", queryset=Session.objects.prefetch_related("speakers").order_by("start_time"))
+    )
+    my_registration = None
+    if request.user.is_authenticated:
+        my_registration = Registration.objects.filter(
+            event=event, user=request.user, status=Registration.Status.CONFIRMED
+        ).first()
+
+    seats_left = max(event.capacity - event.registered_count, 0)
+    is_open = event.status == Event.Status.PUBLISHED and event.end_time > timezone.now()
+    can_manage = request.user.is_authenticated and (request.user.is_staff or event.organizer_id == request.user.id)
+    return render(request, "web/event_detail.html", {
+        "event": event, "tracks": tracks, "my_registration": my_registration,
+        "seats_left": seats_left, "is_open": is_open, "can_manage": can_manage,
+    })
+
+
+@login_required
+@require_POST
+def event_register(request, pk):
+    event = get_object_or_404(visible_events(request.user), pk=pk)
+    try:
+        services.register_user(event.pk, request.user)
+    except RegistrationConflict as exc:
+        messages.error(request, str(exc.detail))
+    else:
+        messages.success(request, f"You're registered for {event.title}.")
+    return redirect("web:event-detail", pk=event.pk)
+
+
+@login_required
+@require_POST
+def event_cancel(request, pk):
+    event = get_object_or_404(visible_events(request.user), pk=pk)
+    try:
+        services.cancel_registration(event.pk, request.user)
+    except NotFound as exc:
+        messages.error(request, str(exc.detail))
+    else:
+        messages.success(request, f"Your registration for {event.title} was cancelled.")
+    nxt = request.POST.get("next")
+    if nxt == "my":
+        return redirect("web:my-registrations")
+    return redirect("web:event-detail", pk=event.pk)
+
+
+@login_required
+def my_registrations(request):
+    regs = Registration.objects.filter(user=request.user).select_related("event").order_by("-registered_at")
+    now = timezone.now()
+    upcoming = [r for r in regs if r.status == "confirmed" and r.event.end_time > now]
+    history = [r for r in regs if r not in upcoming]
+    return render(request, "web/my_registrations.html", {"upcoming": upcoming, "history": history})
+
+
+def signup(request):
+    if request.user.is_authenticated:
+        return redirect("web:event-list")
+    form = SignupForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        login(request, user)
+        messages.success(request, "Welcome to EventHub! Your account is ready.")
+        return redirect("web:event-list")
+    return render(request, "web/auth/signup.html", {"form": form})

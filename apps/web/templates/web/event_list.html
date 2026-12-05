@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Events{% endblock %}
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-3xl font-bold tracking-tight text-slate-900">Technical events &amp; conferences</h1>
+  <p class="mt-1 text-slate-500">Browse upcoming events, explore the schedule and reserve your seat.</p>
+</div>
+
+<form method="get" class="mb-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_200px_auto_auto]">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title, description or venue…"
+         class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+  <select name="city" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+    <option value="">All cities</option>
+    {% for c in cities %}<option value="{{ c }}" {% if c|lower == city|lower %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+  <label class="flex items-center gap-2 text-sm text-slate-600">
+    <input type="checkbox" name="when" value="all" {% if show_past %}checked{% endif %} class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+    Include past
+  </label>
+  <button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Filter</button>
+</form>
+
+{% if page.object_list %}
+  <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    {% for e in page.object_list %}{% include "web/_event_card.html" %}{% endfor %}
+  </div>
+
+  {% if page.has_other_pages %}
+  <nav class="mt-8 flex items-center justify-center gap-3 text-sm" aria-label="Pagination">
+    {% if page.has_previous %}
+      <a class="rounded-lg border border-slate-300 bg-white px-3 py-2 hover:bg-slate-50" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.previous_page_number }}">← Previous</a>
+    {% endif %}
+    <span class="text-slate-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+      <a class="rounded-lg border border-slate-300 bg-white px-3 py-2 hover:bg-slate-50" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.next_page_number }}">Next →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+{% else %}
+  <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+    <p class="text-lg font-semibold text-slate-700">No events found</p>
+    <p class="mt-1 text-sm text-slate-500">Try a different search, or include past events.</p>
+  </div>
+{% endif %}
+{% endblock %}

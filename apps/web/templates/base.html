@@ -1,0 +1,55 @@
+{% load static %}<!doctype html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}EventHub{% endblock %} · EventHub</title>
+  <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
+</head>
+<body class="flex min-h-full flex-col text-slate-800 antialiased">
+  <header class="border-b border-slate-200 bg-white">
+    <nav class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <a href="{% url 'web:event-list' %}" class="flex items-center gap-2 text-lg font-bold text-indigo-700">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">E</span>
+        EventHub
+      </a>
+      <div class="flex flex-wrap items-center gap-1 text-sm font-medium">
+        <a href="{% url 'web:event-list' %}" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">Events</a>
+        {% if user.is_authenticated %}
+          <a href="{% url 'web:my-registrations' %}" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">My registrations</a>
+          {% block nav_extra %}{% endblock %}
+          <span class="hidden px-2 text-slate-400 sm:inline">|</span>
+          <span class="px-2 text-slate-500">{{ user.username }}</span>
+          <form method="post" action="{% url 'web:logout' %}">
+            {% csrf_token %}
+            <button class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">Log out</button>
+          </form>
+        {% else %}
+          <a href="{% url 'web:login' %}" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">Log in</a>
+          <a href="{% url 'web:signup' %}" class="rounded-lg bg-indigo-600 px-3 py-2 text-white hover:bg-indigo-700">Sign up</a>
+        {% endif %}
+      </div>
+    </nav>
+  </header>
+
+  {% if messages %}
+  <div class="mx-auto mt-4 w-full max-w-6xl space-y-2 px-4" role="status">
+    {% for message in messages %}
+      <div class="rounded-lg border px-4 py-3 text-sm
+        {% if message.tags == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-800
+        {% elif message.tags == 'error' %}border-rose-200 bg-rose-50 text-rose-800
+        {% else %}border-slate-200 bg-white text-slate-700{% endif %}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
+    EventHub · All times shown in UTC ·
+    <a class="text-indigo-600 hover:underline" href="/api/docs/">API docs</a>
+  </footer>
+</body>
+</html>
