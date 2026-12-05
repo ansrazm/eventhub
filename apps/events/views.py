@@ -1,10 +1,12 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from rest_framework import viewsets
 
-from .filters import EventFilter, TrackFilter
-from .models import Event, Speaker, Track
+from .exceptions import ScheduleConflict
+from .filters import EventFilter, SessionFilter, TrackFilter
+from .models import Event, Session, Speaker, Track
 from .permissions import IsEventOwnerOrReadOnly, IsOrganizerOrReadOnly
-from .serializers import EventSerializer, SpeakerSerializer, TrackSerializer
+from .serializers import EventSerializer, SessionSerializer, SpeakerSerializer, TrackSerializer
 
 
 def visible_events(user):
@@ -50,3 +52,36 @@ class SpeakerViewSet(viewsets.ModelViewSet):
     permission_classes = (IsOrganizerOrReadOnly,)
     search_fields = ("name", "email", "company")
     ordering_fields = ("name",)
+
+
+class SessionViewSet(viewsets.ModelViewSet):
+    serializer_class = SessionSerializer
+    permission_classes = (IsEventOwnerOrReadOnly,)
+    filterset_class = SessionFilter
+    search_fields = ("title", "description", "speakers__name")
+    ordering_fields = ("start_time", "title")
+
+    def get_queryset(self):
+        events = visible_events(self.request.user)
+        return (
+            Session.objects.filter(event__in=events)
+            .select_related("event", "track")
+            .prefetch_related("speakers")
+        )
+
+    def _save(self, serializer):
+        # Serializer validation catches conflicts early; the ExclusionConstraint is the
+        # safety net for two concurrent requests racing for the same slot.
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError as exc:
+            if "no_overlapping_sessions_in_track" in str(exc):
+                raise ScheduleConflict({"track": "Another session was just booked in this slot."})
+            raise
+
+    def perform_create(self, serializer):
+        self._save(serializer)
+
+    def perform_update(self, serializer):
+        self._save(serializer)

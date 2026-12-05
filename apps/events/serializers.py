@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from .models import Event, Speaker, Track
+from .exceptions import ScheduleConflict
+from .models import Event, Session, Speaker, Track
+from .services import find_speaker_conflicts, find_track_conflict
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -54,4 +56,69 @@ class TrackSerializer(serializers.ModelSerializer):
             clash = clash.exclude(pk=self.instance.pk)
         if clash.exists():
             raise serializers.ValidationError({"name": "This event already has a track with that name."})
+        return attrs
+
+
+def _fmt(session):
+    return f"'{session.title}' ({session.start_time:%Y-%m-%d %H:%M}-{session.end_time:%H:%M} UTC)"
+
+
+class SessionSerializer(serializers.ModelSerializer):
+    speakers = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Speaker.objects.all(), required=False
+    )
+    speakers_detail = SpeakerSerializer(source="speakers", many=True, read_only=True)
+
+    class Meta:
+        model = Session
+        fields = (
+            "id", "event", "track", "title", "description", "start_time", "end_time",
+            "speakers", "speakers_detail", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_event(self, event):
+        user = self.context["request"].user
+        if not (user.is_staff or event.organizer_id == user.id):
+            raise serializers.ValidationError("You can only schedule sessions in your own events.")
+        if event.status == Event.Status.CANCELLED:
+            raise serializers.ValidationError("Cannot schedule sessions in a cancelled event.")
+        return event
+
+    def validate(self, attrs):
+        inst = self.instance
+        event = attrs.get("event", getattr(inst, "event", None))
+        track = attrs.get("track", getattr(inst, "track", None))
+        start = attrs.get("start_time", getattr(inst, "start_time", None))
+        end = attrs.get("end_time", getattr(inst, "end_time", None))
+        speakers = attrs.get("speakers", list(inst.speakers.all()) if inst else [])
+
+        # --- 400: malformed / inconsistent input ---
+        if inst and "event" in attrs and attrs["event"] != inst.event:
+            raise serializers.ValidationError({"event": "A session cannot be moved to another event."})
+        if track.event_id != event.pk:
+            raise serializers.ValidationError({"track": "Track does not belong to this event."})
+        if end <= start:
+            raise serializers.ValidationError({"end_time": "End time must be after start time."})
+        if start < event.start_time or end > event.end_time:
+            raise serializers.ValidationError(
+                {"start_time": "Session must fall within the event's start and end time."}
+            )
+
+        # --- 409: clashes with the existing schedule ---
+        exclude_pk = inst.pk if inst else None
+        clash = find_track_conflict(track, start, end, exclude_pk)
+        if clash:
+            raise ScheduleConflict({"track": f"Overlaps with session {_fmt(clash)} in track '{track.name}'."})
+
+        speaker_clashes = find_speaker_conflicts(speakers, start, end, exclude_pk)
+        if speaker_clashes:
+            raise ScheduleConflict(
+                {
+                    "speakers": [
+                        f"{sp.name} is already booked in {_fmt(sess)}."
+                        for sp, sess in speaker_clashes.items()
+                    ]
+                }
+            )
         return attrs
