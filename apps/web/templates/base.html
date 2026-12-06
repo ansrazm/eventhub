@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}EventHub{% endblock %} · EventHub</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Arial' font-weight='700' text-anchor='middle' fill='white'%3EE%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
 </head>
 <body class="flex min-h-full flex-col text-slate-800 antialiased">
@@ -17,6 +18,9 @@
         <a href="{% url 'web:event-list' %}" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">Events</a>
         {% if user.is_authenticated %}
           <a href="{% url 'web:my-registrations' %}" class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">My registrations</a>
+          {% if user.is_organizer %}
+            <a href="{% url 'web:manage-events' %}" class="rounded-lg px-3 py-2 text-indigo-700 hover:bg-indigo-50">Manage</a>
+          {% endif %}
           {% block nav_extra %}{% endblock %}
           <span class="hidden px-2 text-slate-400 sm:inline">|</span>
           <span class="px-2 text-slate-500">{{ user.username }}</span>

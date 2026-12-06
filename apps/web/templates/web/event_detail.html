@@ -12,6 +12,21 @@
         <span class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold uppercase text-amber-800">{{ event.status }}</span>
       {% endif %}
     </div>
+    {% if can_manage %}
+      <div class="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-sm">
+        <span class="px-1 font-semibold text-indigo-800">Organizer tools</span>
+        <a href="{% url 'web:event-edit' event.pk %}" class="rounded-lg bg-white px-3 py-1.5 font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Edit</a>
+        <a href="{% url 'web:event-attendees' event.pk %}" class="rounded-lg bg-white px-3 py-1.5 font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Attendees ({{ event.registered_count }})</a>
+        <form method="post" action="{% url 'web:event-delete' event.pk %}" class="ml-auto"
+              onsubmit="return confirm('Delete this event with all its tracks, sessions and registrations? This cannot be undone.');">
+          {% csrf_token %}
+          <button class="rounded-lg px-3 py-1.5 font-medium text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50">Delete</button>
+        </form>
+      </div>
+      {% if event.status == 'draft' %}
+        <p class="mt-2 text-xs text-amber-700">This event is a draft: only you can see it. Set its status to Published to open registration.</p>
+      {% endif %}
+    {% endif %}
     <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
       <div class="rounded-xl border border-slate-200 bg-white p-4">
         <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">When</dt>
@@ -28,12 +43,30 @@
     <div class="mt-6 whitespace-pre-line rounded-xl border border-slate-200 bg-white p-5 text-slate-700">{{ event.description }}</div>
     {% endif %}
 
-    <h2 class="mt-10 text-xl font-bold text-slate-900">Schedule</h2>
+    <div class="mt-10 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-xl font-bold text-slate-900">Schedule</h2>
+      {% if can_manage %}
+        <div class="flex gap-2 text-sm">
+          <a href="{% url 'web:track-create' event.pk %}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">+ Track</a>
+          {% if tracks %}<a href="{% url 'web:session-create' event.pk %}" class="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700">+ Session</a>{% endif %}
+        </div>
+      {% endif %}
+    </div>
     {% for track in tracks %}
       <section class="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <header class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3">
           <h3 class="font-semibold text-slate-800">{{ track.name }}</h3>
-          {% if track.room %}<span class="text-xs font-medium text-slate-500">Room: {{ track.room }}</span>{% endif %}
+          <div class="flex items-center gap-3 text-xs">
+            {% if track.room %}<span class="font-medium text-slate-500">Room: {{ track.room }}</span>{% endif %}
+            {% if can_manage %}
+              <a href="{% url 'web:session-create' event.pk %}?track={{ track.pk }}" class="font-medium text-indigo-600 hover:underline">+ Session</a>
+              <a href="{% url 'web:track-edit' track.pk %}" class="font-medium text-indigo-600 hover:underline">Edit</a>
+              <form method="post" action="{% url 'web:track-delete' track.pk %}"
+                    onsubmit="return confirm('Delete this track and all of its sessions?');">
+                {% csrf_token %}<button class="font-medium text-rose-600 hover:underline">Delete</button>
+              </form>
+            {% endif %}
+          </div>
         </header>
         <ul class="divide-y divide-slate-100">
           {% for s in track.sessions.all %}
@@ -51,6 +84,15 @@
                       <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
                         {{ sp.name }}{% if sp.company %} · {{ sp.company }}{% endif %}</span>
                     {% endfor %}
+                  </div>
+                {% endif %}
+                {% if can_manage %}
+                  <div class="mt-2 flex items-center gap-3 text-xs">
+                    <a href="{% url 'web:session-edit' s.pk %}" class="font-medium text-indigo-600 hover:underline">Edit</a>
+                    <form method="post" action="{% url 'web:session-delete' s.pk %}"
+                          onsubmit="return confirm('Delete this session?');">
+                      {% csrf_token %}<button class="font-medium text-rose-600 hover:underline">Delete</button>
+                    </form>
                   </div>
                 {% endif %}
               </div>

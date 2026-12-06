@@ -2,6 +2,10 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from apps.events.models import Event, Session, Speaker, Track
+from apps.events.services import find_speaker_conflicts, find_track_conflict
+from apps.registrations.models import Registration
+
 User = get_user_model()
 
 INPUT_CLASS = (
@@ -45,3 +49,158 @@ class SignupForm(TailwindMixin, UserCreationForm):
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("A user with this email already exists.")
         return email
+
+
+# --------------------------------------------------------------------------------------
+# Organizer forms. Times are entered and shown in UTC (settings.TIME_ZONE), like the API.
+# --------------------------------------------------------------------------------------
+
+DATETIME_INPUT_FORMATS = ["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"]
+
+
+def _utc_datetime_field(label):
+    return forms.DateTimeField(
+        label=label,
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        input_formats=DATETIME_INPUT_FORMATS,
+        help_text="UTC",
+    )
+
+
+def _describe(session):
+    return f"'{session.title}' ({session.start_time:%Y-%m-%d %H:%M}-{session.end_time:%H:%M} UTC)"
+
+
+class EventForm(TailwindMixin, forms.ModelForm):
+    start_time = _utc_datetime_field("Start time")
+    end_time = _utc_datetime_field("End time")
+
+    class Meta:
+        model = Event
+        fields = (
+            "title", "description", "venue_name", "venue_address", "city",
+            "capacity", "start_time", "end_time", "status",
+        )
+        widgets = {"description": forms.Textarea(attrs={"rows": 5})}
+        help_texts = {"status": "Drafts are visible only to you. Cancelled events close registration."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["capacity"].widget.attrs["min"] = 1
+        self._style_fields()
+
+    def clean_capacity(self):
+        capacity = self.cleaned_data["capacity"]
+        if capacity < 1:
+            raise forms.ValidationError("Capacity must be at least 1.")
+        if self.instance.pk:
+            confirmed = self.instance.registrations.filter(status=Registration.Status.CONFIRMED).count()
+            if capacity < confirmed:
+                raise forms.ValidationError(
+                    f"Capacity cannot be lower than the {confirmed} confirmed registrations."
+                )
+        return capacity
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("start_time"), cleaned.get("end_time")
+        if start and end:
+            if end <= start:
+                self.add_error("end_time", "End time must be after start time.")
+            elif self.instance.pk:
+                outside = self.instance.sessions.exclude(start_time__gte=start, end_time__lte=end).count()
+                if outside:
+                    self.add_error(
+                        "start_time",
+                        f"{outside} scheduled session(s) would fall outside the new time window. "
+                        "Move or delete them first.",
+                    )
+        return cleaned
+
+
+class TrackForm(TailwindMixin, forms.ModelForm):
+    class Meta:
+        model = Track
+        fields = ("name", "room", "description")
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.event = event
+        self.instance.event = event
+        self._style_fields()
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        clash = Track.objects.filter(event=self.event, name__iexact=name).exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise forms.ValidationError("This event already has a track with that name.")
+        return name
+
+
+class SpeakerForm(TailwindMixin, forms.ModelForm):
+    class Meta:
+        model = Speaker
+        fields = ("name", "email", "company", "bio")
+        widgets = {"bio": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].lower()
+        if Speaker.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("A speaker with this email already exists.")
+        return email
+
+
+class SessionForm(TailwindMixin, forms.ModelForm):
+    """Schedules a session. The same overlap rules as the API are checked here to give friendly
+    messages; the database exclusion constraint remains the final guard against races."""
+
+    start_time = _utc_datetime_field("Start time")
+    end_time = _utc_datetime_field("End time")
+    speakers = forms.ModelMultipleChoiceField(
+        queryset=Speaker.objects.all(), required=False, widget=forms.CheckboxSelectMultiple
+    )
+
+    class Meta:
+        model = Session
+        fields = ("track", "title", "description", "start_time", "end_time", "speakers")
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.event = event
+        self.instance.event = event
+        self.fields["track"].queryset = event.tracks.all()
+        self.fields["track"].empty_label = "Select a track"
+        self._style_fields()
+
+    def _get_validation_exclusions(self):
+        # Skip Django's generic exclusion-constraint check: clean() reports the clash in plain words.
+        return super()._get_validation_exclusions() | {"start_time"}
+
+    def clean(self):
+        cleaned = super().clean()
+        track, start, end = cleaned.get("track"), cleaned.get("start_time"), cleaned.get("end_time")
+        if self.event.status == Event.Status.CANCELLED:
+            raise forms.ValidationError("Cannot schedule sessions in a cancelled event.")
+        if not (track and start and end):
+            return cleaned
+        if end <= start:
+            self.add_error("end_time", "End time must be after start time.")
+            return cleaned
+        if start < self.event.start_time or end > self.event.end_time:
+            window = f"{self.event.start_time:%Y-%m-%d %H:%M}-{self.event.end_time:%Y-%m-%d %H:%M} UTC"
+            self.add_error("start_time", f"Session must fall within the event's time window ({window}).")
+            return cleaned
+
+        exclude_pk = self.instance.pk
+        clash = find_track_conflict(track, start, end, exclude_pk)
+        if clash:
+            self.add_error("track", f"Overlaps with session {_describe(clash)} in track '{track.name}'.")
+        for speaker, session in find_speaker_conflicts(cleaned.get("speakers") or [], start, end, exclude_pk).items():
+            self.add_error("speakers", f"{speaker.name} is already booked in {_describe(session)}.")
+        return cleaned

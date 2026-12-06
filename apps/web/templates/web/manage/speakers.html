@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Speakers{% endblock %}
+{% block content %}
+<a href="{% url 'web:manage-events' %}" class="text-sm text-indigo-600 hover:underline">← My events</a>
+<div class="mt-3 mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Speakers</h1>
+    <p class="mt-1 text-sm text-slate-500">A shared pool: any organizer can assign these speakers to sessions.</p>
+  </div>
+  <a href="{% url 'web:speaker-create' %}" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">+ Add speaker</a>
+</div>
+{% if speakers %}
+<ul class="grid gap-4 sm:grid-cols-2">
+  {% for s in speakers %}
+  <li class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <p class="font-semibold text-slate-900">{{ s.name }}</p>
+    <p class="text-sm text-slate-500">{% if s.company %}{{ s.company }} · {% endif %}{{ s.email }}</p>
+    {% if s.bio %}<p class="mt-2 text-sm text-slate-600">{{ s.bio }}</p>{% endif %}
+    <p class="mt-3 text-xs text-slate-400">{{ s.session_count }} session{{ s.session_count|pluralize }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">No speakers yet.</p>
+{% endif %}
+{% endblock %}

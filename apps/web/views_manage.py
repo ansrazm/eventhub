@@ -1,0 +1,243 @@
+"""Organizer-facing pages: create/edit events, tracks, sessions and speakers, and view attendees.
+
+Rules mirror the API: only organizers (and staff) may write, and only the owning organizer (or
+staff) may touch an event and everything that hangs off it.
+"""
+
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from apps.events.models import Event, Session, Speaker, Track
+from apps.events.views import visible_events
+from apps.registrations.models import Registration
+
+from .forms import EventForm, SessionForm, SpeakerForm, TrackForm
+
+
+def organizer_required(view):
+    @wraps(view)
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_organizer:
+            raise PermissionDenied("Only organizers can manage events.")
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+def _owned_event(request, pk):
+    """Event the user may manage: 404 if they cannot even see it, 403 if it is not theirs."""
+    event = get_object_or_404(visible_events(request.user), pk=pk)
+    if not (request.user.is_staff or event.organizer_id == request.user.id):
+        raise PermissionDenied("You can only manage your own events.")
+    return event
+
+
+def _form_page(request, form, *, title, submit_label, back_url, back_label, half_fields=(), subtitle=""):
+    return render(request, "web/manage/form.html", {
+        "form": form, "title": title, "submit_label": submit_label, "subtitle": subtitle,
+        "back_url": back_url, "back_label": back_label, "half_fields": set(half_fields),
+    })
+
+
+def _detail_url(event):
+    return reverse("web:event-detail", args=[event.pk])
+
+
+# -- events -----------------------------------------------------------------------------
+
+
+@organizer_required
+def my_events(request):
+    qs = Event.objects.all() if request.user.is_staff else Event.objects.filter(organizer=request.user)
+    events = qs.annotate(
+        registered_count=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED)),
+        session_count=Count("sessions", distinct=True),
+    ).order_by("-start_time", "id")
+    return render(request, "web/manage/my_events.html", {"events": events})
+
+
+@organizer_required
+def event_create(request):
+    form = EventForm(request.POST or None, initial={"status": Event.Status.DRAFT})
+    if request.method == "POST" and form.is_valid():
+        event = form.save(commit=False)
+        event.organizer = request.user
+        event.save()
+        messages.success(request, f"'{event.title}' was created. Add tracks and sessions to build the schedule.")
+        return redirect("web:event-detail", pk=event.pk)
+    return _form_page(
+        request, form, title="Create event", submit_label="Create event",
+        back_url=reverse("web:manage-events"), back_label="My events",
+        half_fields={"capacity", "city", "start_time", "end_time"},
+    )
+
+
+@organizer_required
+def event_edit(request, pk):
+    event = _owned_event(request, pk)
+    form = EventForm(request.POST or None, instance=event)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Event updated.")
+        return redirect("web:event-detail", pk=event.pk)
+    return _form_page(
+        request, form, title=f"Edit {event.title}", submit_label="Save changes",
+        back_url=_detail_url(event), back_label="Back to event",
+        half_fields={"capacity", "city", "start_time", "end_time"},
+    )
+
+
+@organizer_required
+@require_POST
+def event_delete(request, pk):
+    event = _owned_event(request, pk)
+    title = event.title
+    event.delete()
+    messages.success(request, f"'{title}' and its tracks, sessions and registrations were deleted.")
+    return redirect("web:manage-events")
+
+
+@organizer_required
+def event_attendees(request, pk):
+    event = _owned_event(request, pk)
+    regs = (
+        Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
+        .select_related("user").order_by("registered_at")
+    )
+    return render(request, "web/manage/attendees.html", {"event": event, "registrations": regs})
+
+
+# -- tracks -----------------------------------------------------------------------------
+
+
+@organizer_required
+def track_create(request, pk):
+    event = _owned_event(request, pk)
+    form = TrackForm(request.POST or None, event=event)
+    if request.method == "POST" and form.is_valid():
+        track = form.save()
+        messages.success(request, f"Track '{track.name}' added.")
+        return redirect("web:event-detail", pk=event.pk)
+    return _form_page(
+        request, form, title="Add track", submit_label="Add track", subtitle=event.title,
+        back_url=_detail_url(event), back_label="Back to event", half_fields={"name", "room"},
+    )
+
+
+@organizer_required
+def track_edit(request, pk):
+    track = get_object_or_404(Track.objects.select_related("event"), pk=pk)
+    event = _owned_event(request, track.event_id)
+    form = TrackForm(request.POST or None, instance=track, event=event)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Track updated.")
+        return redirect("web:event-detail", pk=event.pk)
+    return _form_page(
+        request, form, title=f"Edit track '{track.name}'", submit_label="Save changes", subtitle=event.title,
+        back_url=_detail_url(event), back_label="Back to event", half_fields={"name", "room"},
+    )
+
+
+@organizer_required
+@require_POST
+def track_delete(request, pk):
+    track = get_object_or_404(Track.objects.select_related("event"), pk=pk)
+    event = _owned_event(request, track.event_id)
+    track.delete()
+    messages.success(request, f"Track '{track.name}' and its sessions were deleted.")
+    return redirect("web:event-detail", pk=event.pk)
+
+
+# -- sessions ---------------------------------------------------------------------------
+
+
+def _save_session(request, form, event, success_message):
+    """Save inside a transaction; turn a lost race on the DB constraint into a form error."""
+    try:
+        with transaction.atomic():
+            form.save()
+    except IntegrityError:
+        form.add_error(None, "That time slot was just taken by another session. Please choose a different time.")
+        return None
+    messages.success(request, success_message)
+    return redirect("web:event-detail", pk=event.pk)
+
+
+@organizer_required
+def session_create(request, pk):
+    event = _owned_event(request, pk)
+    initial = {"start_time": event.start_time, "end_time": event.start_time}
+    track_id = request.GET.get("track")
+    if track_id and track_id.isdigit():
+        initial["track"] = track_id
+    form = SessionForm(request.POST or None, event=event, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        response = _save_session(request, form, event, "Session scheduled.")
+        if response:
+            return response
+    return _form_page(
+        request, form, title="Schedule session", submit_label="Schedule session", subtitle=event.title,
+        back_url=_detail_url(event), back_label="Back to event", half_fields={"start_time", "end_time"},
+    )
+
+
+@organizer_required
+def session_edit(request, pk):
+    session = get_object_or_404(Session.objects.select_related("event"), pk=pk)
+    event = _owned_event(request, session.event_id)
+    form = SessionForm(request.POST or None, instance=session, event=event)
+    if request.method == "POST" and form.is_valid():
+        response = _save_session(request, form, event, "Session updated.")
+        if response:
+            return response
+    return _form_page(
+        request, form, title=f"Edit session '{session.title}'", submit_label="Save changes", subtitle=event.title,
+        back_url=_detail_url(event), back_label="Back to event", half_fields={"start_time", "end_time"},
+    )
+
+
+@organizer_required
+@require_POST
+def session_delete(request, pk):
+    session = get_object_or_404(Session.objects.select_related("event"), pk=pk)
+    event = _owned_event(request, session.event_id)
+    session.delete()
+    messages.success(request, f"Session '{session.title}' was deleted.")
+    return redirect("web:event-detail", pk=event.pk)
+
+
+# -- speakers (a shared pool, usable in any event) -----------------------------------------
+
+
+@organizer_required
+def speaker_list(request):
+    speakers = Speaker.objects.annotate(session_count=Count("sessions")).order_by("name")
+    return render(request, "web/manage/speakers.html", {"speakers": speakers})
+
+
+@organizer_required
+def speaker_create(request):
+    nxt = request.GET.get("next", "")
+    safe_next = nxt if url_has_allowed_host_and_scheme(nxt, {request.get_host()}) else ""
+    back_url = safe_next or reverse("web:speaker-list")
+    form = SpeakerForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        speaker = form.save()
+        messages.success(request, f"Speaker '{speaker.name}' added.")
+        return redirect(back_url)
+    return _form_page(
+        request, form, title="Add speaker", submit_label="Add speaker",
+        back_url=back_url, back_label="Back", half_fields={"name", "email"},
+        subtitle="Speakers are shared across events. You can then assign them to sessions.",
+    )
