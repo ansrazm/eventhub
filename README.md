@@ -1,6 +1,6 @@
-# EventHub API
+# EventHub
 
-REST API for managing technical conferences: events, tracks, sessions, speakers and attendee registration.
+REST API and web UI for managing technical conferences: events, tracks, sessions, speakers and attendee registration.
 Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authentication**.
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
@@ -12,6 +12,7 @@ Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authenticati
   The API validates first (clear 400/409 messages) and the database is the last line of defence against races.
 - **No overbooking under concurrency.** Registration locks the event row (`SELECT ... FOR UPDATE`) inside a transaction.
   The test suite hammers it with real threads (12 users racing for 3 seats ⇒ exactly 3 succeed).
+- **A web UI** (Django templates + Tailwind) for attendees and organizers, sharing the API's visibility and registration rules.
 - **Role-based permissions** with object-level ownership checks, plus draft/cancelled events hidden from outsiders.
 - **Production hygiene:** rate limiting, request-id access logging, OpenAPI docs, Docker, CI with a coverage gate.
 
@@ -24,12 +25,24 @@ docker compose up --build
 
 | URL | What |
 |---|---|
+| http://localhost:8000/ | Web UI |
 | http://localhost:8000/api/docs/ | Swagger UI (interactive, supports Bearer auth) |
 | http://localhost:8000/api/schema/ | OpenAPI 3 schema |
 | http://localhost:8000/admin/ | Django admin |
 | http://localhost:8000/health/ | Health check |
 
 Migrations run automatically on container start (`entrypoint.sh`).
+
+### Demo data
+
+```bash
+docker compose exec web python manage.py seed_demo           # safe to run repeatedly
+docker compose exec web python manage.py seed_demo --reset   # delete demo data, then re-create it
+```
+
+This creates `organizer` and `attendee1` to `attendee5` (password `demo12345`), several events with tracks, speakers and
+sessions, a one-seat workshop (to try the "event full" rule), an almost-full meetup, a past event and a draft.
+These credentials are public: **use them for local evaluation only**, never on a reachable server.
 
 Make yourself an organizer (self-registration only ever creates attendees, see *Decisions*):
 
@@ -63,6 +76,23 @@ python manage.py runserver
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
 | `THROTTLE_ANON` / `THROTTLE_USER` / `THROTTLE_AUTH` | `60/min` / `240/min` / `10/min` | Rate limits |
 | `LOG_LEVEL` | `INFO` | Level of the `apps` logger |
+| `CSRF_TRUSTED_ORIGINS` | *(empty)* | Comma-separated origins, needed for web forms behind an HTTPS proxy or tunnel |
+| `BEHIND_PROXY` | `False` | Trust `X-Forwarded-Proto`; enable only behind a proxy that sets it |
+
+## Web UI
+
+- **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
+  track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file.
+- **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
+  attendee lists. Organizers can only manage their own events.
+- **Small screens:** a sticky bar keeps the remaining seats and the register action in reach.
+
+The compiled stylesheet (`apps/web/static/web/css/app.css`) is committed, so running the app needs no Node or build step.
+After changing templates or form classes, rebuild it with the Tailwind v3 standalone CLI:
+
+```bash
+tailwindcss -c tailwind.config.js -i apps/web/static_src/input.css -o apps/web/static/web/css/app.css --minify
+```
 
 ## API overview
 
@@ -134,9 +164,9 @@ pytest --cov-fail-under=90              # what CI enforces
 
 With Docker: `docker compose exec web pip install -r requirements-dev.txt && docker compose exec web pytest`.
 
-The suite (~87 tests, ~99% coverage) covers: auth flows, permissions, every overlap shape for session conflicts,
-speaker double-booking, capacity/duplicate/cancel/re-register rules, DB-level constraints exercised directly through the ORM,
-throttling, logging, a query-count guard against N+1, and **multi-threaded race tests** against real PostgreSQL.
+The suite (190+ tests) covers: auth flows, permissions, session conflicts and speaker double-booking, capacity, duplicate,
+cancel and re-register rules, database constraints exercised through the ORM, the web UI, throttling, logging, a query-count
+guard against N+1, and **multi-threaded race tests** against real PostgreSQL. pytest always uses `config.settings.test`.
 Tests deliberately use PostgreSQL (not SQLite) because the core guarantees depend on `EXCLUDE` constraints and row locks.
 
 ## Project structure
@@ -146,6 +176,7 @@ config/            settings (base/dev/prod/test), root urls
 apps/accounts/     custom User (role), register/JWT/me
 apps/events/       Event, Track, Speaker, Session, scheduling rules (services.py), permissions, filters
 apps/registrations/ Registration, capacity/duplicate logic (services.py), attendee endpoints
+apps/web/          server-rendered UI: views, forms, templates, Tailwind CSS, .ics export
 apps/common/       request-id logging + access-log middleware
 tests/             pytest suite
 docs/ERD.md        database schema diagram + constraints
@@ -166,7 +197,20 @@ docs/ERD.md        database schema diagram + constraints
 - **Capacity.** Cannot be lowered below the number of confirmed registrations.
 - **Times** are stored and returned in UTC (`USE_TZ=True`); clients send ISO-8601 with offset.
 - **Django 5.1+** (the brief says 5.0+) because `CheckConstraint(condition=...)` is the non-deprecated spelling.
+- **Concurrent scheduling.** Writes lock the affected track rows (in id order) so two requests for the same slot queue up
+  instead of deadlocking inside the exclusion constraint.
+- **Web auth** uses Django sessions with CSRF protection; JWT is for the API.
+- **Admin.** Registrations cannot be added or edited in Django admin (view and delete only), because that would bypass
+  the capacity and duplicate rules.
 - Waitlists, e-mail notifications and payment are out of scope.
+
+## Known limitations
+
+- Speaker double-booking is checked in application code only. Two simultaneous requests booking one speaker into
+  *different* tracks could both succeed (same-track overlaps are blocked by the database).
+- Rate limiting covers the API. The web login and sign-up forms are not throttled.
+- The Docker setup is for local evaluation and runs Django's `runserver`. A real deployment should run `gunicorn` with
+  `config.settings.prod` behind an HTTPS proxy.
 
 ## Third-party libraries (and why)
 
@@ -178,7 +222,9 @@ docs/ERD.md        database schema diagram + constraints
 | `django-environ` | 12-factor config from env vars / `.env`, incl. `DATABASE_URL` parsing |
 | `django-filter` | Declarative filtering without hand-written query-param parsing |
 | `drf-spectacular` | OpenAPI 3 schema + Swagger UI; schema is validated in CI |
-| `gunicorn` | Production WSGI server |
+| `gunicorn` | Production WSGI server (not used by the local Compose setup) |
+| `whitenoise` | Serves static files from Django without a separate web server |
+| Tailwind CSS (standalone CLI, build time only) | Utility-first styling without a Node toolchain |
 | `pytest`, `pytest-django`, `pytest-cov` | Test runner, Django integration, coverage gate |
 | `ruff` (CI only) | Fast linter/import sorter |
 
@@ -193,7 +239,7 @@ docs/ERD.md        database schema diagram + constraints
 
 DRF throttling: anonymous per IP (`60/min`), authenticated per user (`240/min`), and a strict `auth` scope
 (`10/min`) on register / token / refresh to slow credential stuffing. Rates are configurable via env.
-Behind a reverse proxy set `NUM_PROXIES` appropriately so client IPs are identified correctly.
+Behind a reverse proxy, configure DRF's `NUM_PROXIES` setting so client IPs are identified correctly.
 
 ## Logging
 
