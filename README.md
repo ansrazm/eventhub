@@ -86,7 +86,7 @@ python manage.py runserver
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
   track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
-  attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 2 MB). Organizers can only manage their own events.
+  attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 5 MB). Organizers can only manage their own events.
 - **Small screens:** a sticky bar keeps the remaining seats and the register action in reach.
 
 The compiled stylesheet (`apps/web/static/web/css/app.css`) is committed, so running the app needs no Node or build step.

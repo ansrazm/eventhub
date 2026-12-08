@@ -88,7 +88,7 @@ class EventForm(TailwindMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["capacity"].widget.attrs["min"] = 1
         self.fields["cover"].label = "Cover photo"
-        self.fields["cover"].help_text = "Optional. JPG, PNG or WebP, up to 2 MB."
+        self.fields["cover"].help_text = "Optional. JPG, PNG or WebP, up to 5 MB."
         self.fields["cover"].widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
         self._style_fields()
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
-MAX_COVER_BYTES = 2 * 1024 * 1024
+MAX_COVER_BYTES = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = ("jpg", "jpeg", "png", "webp")
 
 
@@ -17,4 +17,4 @@ def validate_cover_size(file):
     if getattr(file, "_committed", False):  # already stored, nothing new was uploaded
         return
     if file.size > MAX_COVER_BYTES:
-        raise ValidationError("The photo must be 2 MB or smaller.")
+        raise ValidationError("The photo must be 5 MB or smaller.")

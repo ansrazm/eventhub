@@ -34,7 +34,7 @@ def test_owner_uploads_cover_with_a_random_name(organizer, event):
 
 @pytest.mark.parametrize("file", [
     upload("fake.png", b"<script>alert(1)</script>"),
-    upload("big.png", upload().read() + b"0" * (2 * 1024 * 1024)),
+    upload("big.png", upload().read() + b"0" * (5 * 1024 * 1024)),
     upload("photo.gif"),
 ])
 def test_bad_uploads_are_rejected(organizer, event, file):
