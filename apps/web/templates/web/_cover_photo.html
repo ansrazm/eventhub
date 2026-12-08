@@ -1,5 +1,5 @@
 {# Shows the whole photo at any aspect ratio; a blurred copy fills the leftover space. #}
-<div class="relative aspect-[2/1] w-full shrink-0 overflow-hidden {{ extra }}">
+<div class="relative aspect-[8/3] w-full shrink-0 overflow-hidden {{ extra }}">
   <img src="{{ photo.url }}" alt="" aria-hidden="true" class="absolute inset-0 h-full w-full scale-110 object-cover blur-xl">
   <img src="{{ photo.url }}" alt="{{ alt }}" loading="lazy" class="relative h-full w-full object-contain">
 </div>
