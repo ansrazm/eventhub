@@ -11,22 +11,26 @@
   {% endif %}
 </div>
 
-<form method="get" class="mb-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_200px_auto_auto]">
+<nav aria-label="Quick filters" class="mb-4 flex flex-wrap gap-2">
+  {% for t in tabs %}
+    <a href="{{ t.url }}" {% if t.active %}aria-current="true"{% endif %}
+       class="rounded-full px-4 py-1.5 text-sm font-medium {% if t.active %}bg-slate-900 text-white{% else %}bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100{% endif %}">{{ t.label }}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" class="mb-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_200px_auto]">
+  {% if when %}<input type="hidden" name="when" value="{{ when }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="Search title, description or venue…"
          class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
   <select name="city" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
     <option value="">All cities</option>
     {% for c in cities %}<option value="{{ c }}" {% if c|lower == city|lower %}selected{% endif %}>{{ c }}</option>{% endfor %}
   </select>
-  <label class="flex items-center gap-2 text-sm text-slate-600">
-    <input type="checkbox" name="when" value="all" {% if show_past %}checked{% endif %} class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-    Include past
-  </label>
   <button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Filter</button>
 </form>
 
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500" aria-live="polite">
-  <p>{{ total }} event{{ total|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if city %} in {{ city }}{% endif %}{% if not show_past %}, upcoming{% endif %}</p>
+  <p>{{ total }} event{{ total|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if city %} in {{ city }}{% endif %}{% if when == 'today' %}, today{% elif when == 'weekend' %}, this weekend{% elif not show_past %}, upcoming{% endif %}</p>
   {% if has_filters %}<a href="{% url 'web:event-list' %}" class="font-medium text-indigo-600 hover:underline">Clear filters</a>{% endif %}
 </div>
 
@@ -49,7 +53,7 @@
 {% else %}
   <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
     <p class="text-lg font-semibold text-slate-700">{% if has_filters %}No events match your filters{% else %}No upcoming events yet{% endif %}</p>
-    <p class="mt-1 text-sm text-slate-500">{% if has_filters %}Try a different search or include past events.{% else %}Check back soon{% if user.is_organizer %}, or create the first one{% endif %}.{% endif %}</p>
+    <p class="mt-1 text-sm text-slate-500">{% if has_filters %}Try a different search, another city or the “All, incl. past” tab.{% else %}Check back soon{% if user.is_organizer %}, or create the first one{% endif %}.{% endif %}</p>
     {% if has_filters %}<a href="{% url 'web:event-list' %}" class="mt-4 inline-block rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear filters</a>{% endif %}
   </div>
 {% endif %}

@@ -13,9 +13,11 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from apps.events.locking import lock_tracks
 from apps.events.models import Event, Session, Speaker, Track
 from apps.events.views import visible_events
 from apps.registrations.models import Registration
@@ -99,6 +101,24 @@ def event_edit(request, pk):
 
 @organizer_required
 @require_POST
+def event_publish(request, pk):
+    """One-click draft -> published, so an organizer does not need the full edit form for it."""
+    event = _owned_event(request, pk)
+    if event.status != Event.Status.DRAFT:
+        messages.error(request, "Only draft events can be published.")
+    elif event.end_time <= timezone.now():
+        messages.error(request, "This event has already ended. Edit its dates before publishing it.")
+    else:
+        event.status = Event.Status.PUBLISHED
+        event.save(update_fields=["status", "updated_at"])
+        messages.success(request, f"'{event.title}' is now published and open for registration.")
+    if request.POST.get("next") == "manage":
+        return redirect("web:manage-events")
+    return redirect("web:event-detail", pk=event.pk)
+
+
+@organizer_required
+@require_POST
 def event_delete(request, pk):
     event = _owned_event(request, pk)
     title = event.title
@@ -164,8 +184,10 @@ def track_delete(request, pk):
 
 def _save_session(request, form, event, success_message):
     """Save inside a transaction; turn a lost race on the DB constraint into a form error."""
+    track = form.cleaned_data.get("track")
     try:
         with transaction.atomic():
+            lock_tracks([track.pk if track else None])
             form.save()
     except IntegrityError:
         form.add_error(None, "That time slot was just taken by another session. Please choose a different time.")

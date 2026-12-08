@@ -38,3 +38,21 @@ def seat_status(registered, capacity):
     if left * 5 <= capacity:
         return "low"
     return "ok"
+
+
+# Deterministic cover gradients: events have no uploaded image, so each one gets a stable
+# colour pair derived from its id (no storage, no Pillow, nothing to maintain).
+COVERS = [
+    ("#4f46e5", "#7c3aed"), ("#0284c7", "#4f46e5"), ("#059669", "#0284c7"), ("#d97706", "#dc2626"),
+    ("#db2777", "#7c3aed"), ("#0d9488", "#4f46e5"), ("#ea580c", "#be185d"), ("#475569", "#1e293b"),
+]
+
+
+@register.simple_tag
+def cover_style(pk):
+    """Inline CSS for an event's cover band; the same event always gets the same colours."""
+    start, end = COVERS[int(pk) % len(COVERS)]
+    return (
+        "background-image: radial-gradient(circle at 18% 20%, rgba(255,255,255,.28), transparent 55%), "
+        f"linear-gradient(135deg, {start}, {end})"
+    )

@@ -10,10 +10,12 @@
 {% block content %}
 {% when_label event.start_time event.end_time as soon %}
 {% seat_status event.registered_count event.capacity as seats %}
+{% cover_style event.pk as cover %}
 <a href="{% url 'web:event-list' %}" class="text-sm text-indigo-600 hover:underline">← All events</a>
 
 <div class="mt-3 grid gap-8 lg:grid-cols-[1fr_340px]">
   <div>
+    <div class="mb-5 h-28 rounded-2xl sm:h-36" style="{{ cover }}" aria-hidden="true"></div>
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="text-3xl font-bold tracking-tight text-slate-900">{{ event.title }}</h1>
       <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{{ soon }}</span>
@@ -26,6 +28,13 @@
         <span class="px-1 font-semibold text-indigo-800">Organizer tools</span>
         <a href="{% url 'web:event-edit' event.pk %}" class="rounded-lg bg-white px-3 py-1.5 font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Edit</a>
         <a href="{% url 'web:event-attendees' event.pk %}" class="rounded-lg bg-white px-3 py-1.5 font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">Attendees ({{ event.registered_count }})</a>
+        {% if event.status == 'draft' %}
+        <form method="post" action="{% url 'web:event-publish' event.pk %}"
+              onsubmit="return confirm('Publish this event? It becomes visible to everyone and opens for registration.');">
+          {% csrf_token %}
+          <button class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700">Publish</button>
+        </form>
+        {% endif %}
         <form method="post" action="{% url 'web:event-delete' event.pk %}" class="ml-auto"
               onsubmit="return confirm('Delete this event with all its tracks, sessions and registrations? This cannot be undone.');">
           {% csrf_token %}
@@ -33,7 +42,7 @@
         </form>
       </div>
       {% if event.status == 'draft' %}
-        <p class="mt-2 text-xs text-amber-700">This event is a draft: only you can see it. Set its status to Published to open registration.</p>
+        <p class="mt-2 text-xs text-amber-700">This event is a draft: only you can see it. Publish it to open registration.</p>
       {% endif %}
     {% endif %}
     <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -158,4 +167,29 @@
     </div>
   </aside>
 </div>
+
+{% if is_open %}
+<div class="h-20 lg:hidden" aria-hidden="true"></div>
+<div id="mobile-cta" class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 backdrop-blur lg:hidden"
+     style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px))">
+  <div class="mx-auto flex max-w-6xl items-center gap-3">
+    <div class="min-w-0 flex-1">
+      <p class="text-sm font-semibold text-slate-900">{{ seats_left }} seat{{ seats_left|pluralize }} left</p>
+      <p class="truncate text-xs text-slate-500">{{ event.start_time|date:"D, d M · H:i" }} UTC</p>
+    </div>
+    {% if not user.is_authenticated %}
+      <a href="{% url 'web:login' %}?next={{ request.path }}" class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Log in to register</a>
+    {% elif my_registration %}
+      <span class="rounded-lg bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">✓ Registered</span>
+    {% elif seats_left == 0 %}
+      <span class="rounded-lg bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700">Full</span>
+    {% else %}
+      <form method="post" action="{% url 'web:event-register' event.pk %}">
+        {% csrf_token %}
+        <button class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Reserve seat</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

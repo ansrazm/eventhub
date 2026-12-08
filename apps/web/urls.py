@@ -18,6 +18,7 @@ urlpatterns = [
     path("manage/", manage.my_events, name="manage-events"),
     path("events/new/", manage.event_create, name="event-create"),
     path("events/<int:pk>/edit/", manage.event_edit, name="event-edit"),
+    path("events/<int:pk>/publish/", manage.event_publish, name="event-publish"),
     path("events/<int:pk>/delete/", manage.event_delete, name="event-delete"),
     path("events/<int:pk>/attendees/", manage.event_attendees, name="event-attendees"),
     path("events/<int:pk>/tracks/new/", manage.track_create, name="track-create"),

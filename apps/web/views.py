@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -27,18 +29,53 @@ def _events_with_counts(user):
     )
 
 
+QUICK_TABS = [("", "Upcoming"), ("today", "Today"), ("weekend", "This weekend"), ("all", "All, incl. past")]
+
+
+def quick_window(when, now):
+    """Bounds for the quick tabs as (starts_before, ends_after); a None bound means unbounded.
+
+    "Today" is the current UTC day, "weekend" is the coming Saturday and Sunday (the running
+    one if today is part of it). An event counts when it overlaps the window and has not ended.
+    """
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if when == "today":
+        return midnight + timedelta(days=1), now
+    if when == "weekend":
+        weekday = midnight.weekday()
+        saturday = midnight + timedelta(days=(5 - weekday) if weekday <= 5 else -1)
+        return saturday + timedelta(days=2), max(now, saturday)
+    return None, now
+
+
+def _tab_url(params, key):
+    params = params.copy()
+    params.pop("page", None)
+    params.pop("when", None)
+    if key:
+        params["when"] = key
+    encoded = params.urlencode()
+    return f"?{encoded}" if encoded else "?"
+
+
 def event_list(request):
     qs = _events_with_counts(request.user).select_related("organizer")
     q = request.GET.get("q", "").strip()
     city = request.GET.get("city", "").strip()
-    show_past = request.GET.get("when") == "all"
+    when = request.GET.get("when", "")
+    if when not in {key for key, _ in QUICK_TABS if key}:
+        when = ""
+    show_past = when == "all"
 
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q))
     if city:
         qs = qs.filter(city__iexact=city)
     if not show_past:
-        qs = qs.filter(end_time__gte=timezone.now())
+        starts_before, ends_after = quick_window(when, timezone.now())
+        qs = qs.filter(end_time__gte=ends_after)
+        if starts_before:
+            qs = qs.filter(start_time__lt=starts_before)
     qs = qs.order_by("start_time", "id")
 
     cities = (
@@ -55,10 +92,13 @@ def event_list(request):
         )
     query = request.GET.copy()
     query.pop("page", None)
+    tabs = [
+        {"label": label, "url": _tab_url(request.GET, key), "active": key == when} for key, label in QUICK_TABS
+    ]
     return render(request, "web/event_list.html", {
-        "page": page, "q": q, "city": city, "show_past": show_past, "cities": cities,
-        "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or show_past),
-        "total": page.paginator.count,
+        "page": page, "q": q, "city": city, "when": when, "show_past": show_past, "cities": cities,
+        "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when),
+        "total": page.paginator.count, "tabs": tabs,
     })
 
 

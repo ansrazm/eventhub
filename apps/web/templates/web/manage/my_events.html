@@ -37,6 +37,13 @@
         <td class="whitespace-nowrap px-5 py-4 text-slate-600">{{ e.registered_count }} / {{ e.capacity }}</td>
         <td class="px-5 py-4 text-slate-600">{{ e.session_count }}</td>
         <td class="whitespace-nowrap px-5 py-4 text-right">
+          {% if e.status == 'draft' %}
+          <form method="post" action="{% url 'web:event-publish' e.pk %}" class="inline"
+                onsubmit="return confirm('Publish this event? It becomes visible to everyone and opens for registration.');">
+            {% csrf_token %}<input type="hidden" name="next" value="manage">
+            <button class="px-2 font-semibold text-emerald-700 hover:underline">Publish</button>
+          </form>
+          {% endif %}
           <a href="{% url 'web:event-attendees' e.pk %}" class="px-2 text-indigo-600 hover:underline">Attendees</a>
           <a href="{% url 'web:event-edit' e.pk %}" class="px-2 text-indigo-600 hover:underline">Edit</a>
         </td>
