@@ -23,7 +23,7 @@
       class="mb-8 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_200px_auto]">
   {% if when %}<input type="hidden" name="when" value="{{ when }}">{% endif %}
   <div class="relative">
-    <input type="search" name="q" value="{{ q }}" placeholder="Search title, description or venue…" aria-label="Search events"
+    <input type="search" name="q" value="{{ q }}" placeholder="Search title, venue or city…" aria-label="Search events"
            autocomplete="off"
            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
     <ul id="event-suggestions" data-suggestions role="listbox" aria-label="Suggested events" hidden

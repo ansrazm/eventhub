@@ -81,6 +81,27 @@ python manage.py runserver
 | `CSRF_TRUSTED_ORIGINS` | *(empty)* | Comma-separated origins, needed for web forms behind an HTTPS proxy or tunnel |
 | `BEHIND_PROXY` | `False` | Trust `X-Forwarded-Proto`; enable only behind a proxy that sets it |
 
+### Sharing a demo via Cloudflare Tunnel (optional)
+
+Not needed to run the app. To let someone open a running local instance over HTTPS without deploying, start
+the stack and expose port 8000 with [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
+
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+
+A quick tunnel gets a random `*.trycloudflare.com` hostname, so allow it in `.env` and restart the `web` service:
+
+```dotenv
+ALLOWED_HOSTS=localhost,127.0.0.1,.trycloudflare.com
+CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com
+BEHIND_PROXY=True
+```
+
+`CSRF_TRUSTED_ORIGINS` lets the web forms (sign in, registration) submit over the tunnel, and `BEHIND_PROXY` makes
+Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `https`. The URL lives only as long as the
+`cloudflared` process; for a stable address use a named tunnel with your own hostname instead of the wildcards above.
+
 ## Web UI
 
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by

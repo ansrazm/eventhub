@@ -31,11 +31,17 @@ def suggest(client, **params):
 def test_suggestions_match_the_list_search(client, organizer):
     make_event(organizer)
     make_event(organizer, title="Django Workshop", venue_name="Co-working", city="Pekanbaru")
-    data = suggest(client, q="jakarta")
-    assert data["results"] == []  # the search covers title, description and venue, not the city
     data = suggest(client, q="cloud")
     assert [r["title"] for r in data["results"]] == ["Cloud Native Meetup"]
     assert data["total"] == 1 and data["q"] == "cloud"
+
+
+def test_search_also_matches_the_city(client, organizer):
+    make_event(organizer, title="Meetup A", venue_name="Hall", city="Pekanbaru")
+    make_event(organizer, title="Meetup B", venue_name="Hall", city="Jakarta")
+    assert [r["title"] for r in suggest(client, q="Pekan")["results"]] == ["Meetup A"]
+    page = client.get("/", {"q": "pekan"})
+    assert [e.title for e in page.context["page"].object_list] == ["Meetup A"]
 
 
 def test_suggestion_shape(client, organizer):

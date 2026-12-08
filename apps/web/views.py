@@ -67,7 +67,9 @@ def _clean_when(raw):
 def _filter_events(qs, q, city, when):
     """The list page's search, city and quick-tab filters, shared with the search suggestions."""
     if q:
-        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q))
+        qs = qs.filter(
+            Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q) | Q(city__icontains=q)
+        )
     if city:
         qs = qs.filter(city__iexact=city)
     if when != "all":
