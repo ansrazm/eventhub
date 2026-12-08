@@ -25,6 +25,11 @@
   <button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Filter</button>
 </form>
 
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500" aria-live="polite">
+  <p>{{ total }} event{{ total|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if city %} in {{ city }}{% endif %}{% if not show_past %}, upcoming{% endif %}</p>
+  {% if has_filters %}<a href="{% url 'web:event-list' %}" class="font-medium text-indigo-600 hover:underline">Clear filters</a>{% endif %}
+</div>
+
 {% if page.object_list %}
   <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
     {% for e in page.object_list %}{% include "web/_event_card.html" %}{% endfor %}
@@ -43,8 +48,9 @@
   {% endif %}
 {% else %}
   <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-    <p class="text-lg font-semibold text-slate-700">No events found</p>
-    <p class="mt-1 text-sm text-slate-500">Try a different search, or include past events.</p>
+    <p class="text-lg font-semibold text-slate-700">{% if has_filters %}No events match your filters{% else %}No upcoming events yet{% endif %}</p>
+    <p class="mt-1 text-sm text-slate-500">{% if has_filters %}Try a different search or include past events.{% else %}Check back soon{% if user.is_organizer %}, or create the first one{% endif %}.{% endif %}</p>
+    {% if has_filters %}<a href="{% url 'web:event-list' %}" class="mt-4 inline-block rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear filters</a>{% endif %}
   </div>
 {% endif %}
 {% endblock %}

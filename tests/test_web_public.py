@@ -63,7 +63,8 @@ def test_list_has_constant_query_count(client, organizer, django_assert_max_num_
 
 
 def test_empty_state(client, db):
-    assert "No events found" in client.get("/").content.decode()
+    assert "No upcoming events yet" in client.get("/").content.decode()
+    assert "No events match your filters" in client.get("/", {"q": "nothing"}).content.decode()
 
 
 def test_detail_renders_schedule_with_speakers(client, event, track_a, speaker):

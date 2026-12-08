@@ -11,6 +11,6 @@
     {% for field in form %}{% include "web/_field.html" %}{% endfor %}
     <button class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Log in</button>
   </form>
-  <p class="mt-5 text-center text-sm text-slate-500">New here? <a class="font-medium text-indigo-600 hover:underline" href="{% url 'web:signup' %}">Create an account</a></p>
+  <p class="mt-5 text-center text-sm text-slate-500">New here? <a class="font-medium text-indigo-600 hover:underline" href="{% url 'web:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p>
 </div>
 {% endblock %}

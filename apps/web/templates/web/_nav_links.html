@@ -1,0 +1,17 @@
+{% with current=request.resolver_match.url_name %}
+<a href="{% url 'web:event-list' %}" {% if current == 'event-list' or current == 'event-detail' %}aria-current="page" class="rounded-lg bg-slate-100 px-3 py-2 text-slate-900"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>Events</a>
+{% if user.is_authenticated %}
+  <a href="{% url 'web:my-registrations' %}" {% if current == 'my-registrations' %}aria-current="page" class="rounded-lg bg-slate-100 px-3 py-2 text-slate-900"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>My registrations</a>
+  {% if user.is_organizer %}
+    <a href="{% url 'web:manage-events' %}" {% if current == 'manage-events' %}aria-current="page" class="rounded-lg bg-indigo-100 px-3 py-2 text-indigo-800"{% else %}class="rounded-lg px-3 py-2 text-indigo-700 hover:bg-indigo-50"{% endif %}>Manage</a>
+  {% endif %}
+  <span class="px-3 py-2 text-slate-500 sm:px-2">{{ user.username }}</span>
+  <form method="post" action="{% url 'web:logout' %}">
+    {% csrf_token %}
+    <button class="w-full rounded-lg px-3 py-2 text-left text-slate-600 hover:bg-slate-100">Log out</button>
+  </form>
+{% else %}
+  <a href="{% url 'web:login' %}" {% if current == 'login' %}aria-current="page" class="rounded-lg bg-slate-100 px-3 py-2 text-slate-900"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>Log in</a>
+  <a href="{% url 'web:signup' %}" {% if current == 'signup' %}aria-current="page" {% endif %}class="rounded-lg bg-indigo-600 px-3 py-2 text-white hover:bg-indigo-700">Sign up</a>
+{% endif %}
+{% endwith %}

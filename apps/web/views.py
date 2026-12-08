@@ -3,8 +3,11 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from rest_framework.exceptions import NotFound
 
@@ -15,6 +18,7 @@ from apps.registrations.exceptions import RegistrationConflict
 from apps.registrations.models import Registration
 
 from .forms import SignupForm
+from .ics import build_event_ics
 
 
 def _events_with_counts(user):
@@ -41,11 +45,20 @@ def event_list(request):
         visible_events(request.user).exclude(city="").order_by("city").values_list("city", flat=True).distinct()
     )
     page = Paginator(qs, 9).get_page(request.GET.get("page"))
+    my_ids = set()
+    if request.user.is_authenticated:
+        my_ids = set(
+            Registration.objects.filter(
+                user=request.user, status=Registration.Status.CONFIRMED,
+                event_id__in=[e.pk for e in page.object_list],
+            ).values_list("event_id", flat=True)
+        )
     query = request.GET.copy()
     query.pop("page", None)
     return render(request, "web/event_list.html", {
         "page": page, "q": q, "city": city, "show_past": show_past, "cities": cities,
-        "querystring": query.urlencode(),
+        "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or show_past),
+        "total": page.paginator.count,
     })
 
 
@@ -67,6 +80,15 @@ def event_detail(request, pk):
         "event": event, "tracks": tracks, "my_registration": my_registration,
         "seats_left": seats_left, "is_open": is_open, "can_manage": can_manage,
     })
+
+
+def event_calendar(request, pk):
+    """Download the event as an .ics file (opens in Google/Apple/Outlook calendars)."""
+    event = get_object_or_404(visible_events(request.user), pk=pk)
+    url = request.build_absolute_uri(reverse("web:event-detail", args=[event.pk]))
+    response = HttpResponse(build_event_ics(event, url), content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="event-{event.pk}.ics"'
+    return response
 
 
 @login_required
@@ -107,13 +129,19 @@ def my_registrations(request):
     return render(request, "web/my_registrations.html", {"upcoming": upcoming, "history": history})
 
 
+def _safe_next(request):
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    return nxt if url_has_allowed_host_and_scheme(nxt, {request.get_host()}) else ""
+
+
 def signup(request):
+    nxt = _safe_next(request)
     if request.user.is_authenticated:
-        return redirect("web:event-list")
+        return redirect(nxt or "web:event-list")
     form = SignupForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
         login(request, user)
         messages.success(request, "Welcome to EventHub! Your account is ready.")
-        return redirect("web:event-list")
-    return render(request, "web/auth/signup.html", {"form": form})
+        return redirect(nxt or "web:event-list")
+    return render(request, "web/auth/signup.html", {"form": form, "next": nxt})

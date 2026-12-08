@@ -6,9 +6,10 @@
   <p class="mt-1 text-sm text-slate-500">Free. Takes less than a minute.</p>
   <form method="post" class="mt-6 space-y-4">
     {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
     {% for field in form %}{% include "web/_field.html" %}{% endfor %}
     <button class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Sign up</button>
   </form>
-  <p class="mt-5 text-center text-sm text-slate-500">Already registered? <a class="font-medium text-indigo-600 hover:underline" href="{% url 'web:login' %}">Log in</a></p>
+  <p class="mt-5 text-center text-sm text-slate-500">Already registered? <a class="font-medium text-indigo-600 hover:underline" href="{% url 'web:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
 </div>
 {% endblock %}
