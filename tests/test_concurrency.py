@@ -75,3 +75,36 @@ def test_concurrent_session_booking_one_winner_rest_409(organizer):
 
     assert codes.count(201) == 1 and codes.count(409) == 5, codes
     assert Session.objects.filter(track=track).count() == 1
+
+
+def test_session_writes_queue_behind_a_track_lock(organizer):
+    """Deterministic proof of serialization: a writer waits while another holds the track lock."""
+    import threading
+
+    from django.db import transaction
+
+    from apps.events.models import Track
+
+    event = Event.objects.create(title="Lock", venue_name="v", capacity=5, start_time=at(9),
+                                 end_time=at(18), organizer=organizer)
+    track = Track.objects.create(event=event, name="T")
+    payload = {"event": event.pk, "track": track.pk, "title": "Slot",
+               "start_time": at(10).isoformat(), "end_time": at(11).isoformat()}
+    done = threading.Event()
+    result = {}
+
+    def writer():
+        result["code"] = _in_thread(
+            lambda: client_for(organizer).post("/api/v1/sessions/", payload, format="json").status_code
+        )
+        done.set()
+
+    with transaction.atomic():
+        # NO KEY UPDATE does not conflict with the FK check an insert does on its own, so only
+        # the explicit track lock in the write path can make the writer wait.
+        Track.objects.select_for_update(no_key=True).get(pk=track.pk)
+        thread = threading.Thread(target=writer)
+        thread.start()
+        assert not done.wait(1.0), "writer should be blocked by the track lock"
+    thread.join(timeout=10)
+    assert result["code"] == 201

@@ -4,6 +4,7 @@ from rest_framework import viewsets
 
 from .exceptions import ScheduleConflict
 from .filters import EventFilter, SessionFilter, TrackFilter
+from .locking import lock_tracks
 from .models import Event, Session, Speaker, Track
 from .permissions import IsEventOwnerOrReadOnly, IsOrganizerOrReadOnly
 from .serializers import EventSerializer, SessionSerializer, SpeakerSerializer, TrackSerializer
@@ -80,8 +81,12 @@ class SessionViewSet(viewsets.ModelViewSet):
     def _save(self, serializer):
         # Serializer validation catches conflicts early; the ExclusionConstraint is the
         # safety net for two concurrent requests racing for the same slot.
+        track = serializer.validated_data.get("track")
+        previous = serializer.instance.track_id if serializer.instance else None
         try:
             with transaction.atomic():
+                # Serialize writers per track so a race ends in a 409, never a deadlock 500.
+                lock_tracks([previous, track.pk if track else None])
                 serializer.save()
         except IntegrityError as exc:
             if "no_overlapping_sessions_in_track" in str(exc):
