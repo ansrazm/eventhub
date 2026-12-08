@@ -86,7 +86,7 @@ python manage.py runserver
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
   track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
-  attendee lists. Organizers can only manage their own events.
+  attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 2 MB). Organizers can only manage their own events.
 - **Small screens:** a sticky bar keeps the remaining seats and the register action in reach.
 
 The compiled stylesheet (`apps/web/static/web/css/app.css`) is committed, so running the app needs no Node or build step.
@@ -214,6 +214,9 @@ docs/ERD.md        database schema diagram + constraints
 - The Docker setup is for local evaluation and runs Django's `runserver`. A real deployment should run `gunicorn` with
   `config.settings.prod` behind an HTTPS proxy.
 
+- Cover photos live on local disk (`media/`) and are served by Django. Replaced files are not deleted, and a draft's
+  photo is reachable by anyone who has its random URL.
+
 ## Third-party libraries (and why)
 
 | Library | Why |
@@ -225,6 +228,7 @@ docs/ERD.md        database schema diagram + constraints
 | `django-filter` | Declarative filtering without hand-written query-param parsing |
 | `drf-spectacular` | OpenAPI 3 schema + Swagger UI; schema is validated in CI |
 | `gunicorn` | Production WSGI server (not used by the local Compose setup) |
+| `Pillow` | Verifies that uploaded cover photos are real images (required by `ImageField`) |
 | `whitenoise` | Serves static files from Django without a separate web server |
 | Tailwind CSS (standalone CLI, build time only) | Utility-first styling without a Node toolchain |
 | `pytest`, `pytest-django`, `pytest-cov` | Test runner, Django integration, coverage gate |

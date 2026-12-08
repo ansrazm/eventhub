@@ -2,8 +2,11 @@ from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import F, Func, Q
+
+from .covers import ALLOWED_EXTENSIONS, cover_upload_to, validate_cover_size
 
 
 class TsTzRange(Func):
@@ -30,6 +33,11 @@ class Event(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PUBLISHED)
     organizer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organized_events"
+    )
+    cover = models.ImageField(
+        upload_to=cover_upload_to,
+        blank=True,
+        validators=[FileExtensionValidator(ALLOWED_EXTENSIONS), validate_cover_size],
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

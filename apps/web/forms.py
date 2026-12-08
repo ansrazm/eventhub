@@ -79,7 +79,7 @@ class EventForm(TailwindMixin, forms.ModelForm):
         model = Event
         fields = (
             "title", "description", "venue_name", "venue_address", "city",
-            "capacity", "start_time", "end_time", "status",
+            "capacity", "start_time", "end_time", "status", "cover",
         )
         widgets = {"description": forms.Textarea(attrs={"rows": 5})}
         help_texts = {"status": "Drafts are visible only to you. Cancelled events close registration."}
@@ -87,6 +87,9 @@ class EventForm(TailwindMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["capacity"].widget.attrs["min"] = 1
+        self.fields["cover"].label = "Cover photo"
+        self.fields["cover"].help_text = "Optional. JPG, PNG or WebP, up to 2 MB."
+        self.fields["cover"].widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
         self._style_fields()
 
     def clean_capacity(self):

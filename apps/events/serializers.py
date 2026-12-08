@@ -17,7 +17,7 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = (
-            "id", "title", "description", "venue_name", "venue_address", "city",
+            "id", "title", "description", "venue_name", "venue_address", "city", "cover",
             "capacity", "registered_count", "available_seats",
             "start_time", "end_time", "status", "organizer",
             "created_at", "updated_at",

@@ -71,7 +71,7 @@ def my_events(request):
 
 @organizer_required
 def event_create(request):
-    form = EventForm(request.POST or None, initial={"status": Event.Status.DRAFT})
+    form = EventForm(request.POST or None, request.FILES or None, initial={"status": Event.Status.DRAFT})
     if request.method == "POST" and form.is_valid():
         event = form.save(commit=False)
         event.organizer = request.user
@@ -88,7 +88,7 @@ def event_create(request):
 @organizer_required
 def event_edit(request, pk):
     event = _owned_event(request, pk)
-    form = EventForm(request.POST or None, instance=event)
+    form = EventForm(request.POST or None, request.FILES or None, instance=event)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Event updated.")

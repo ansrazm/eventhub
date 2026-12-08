@@ -8,3 +8,4 @@ staticfiles/
 .coverage
 schema.yml
 coverage.xml
+media/
