@@ -1,5 +1,5 @@
 """Scheduling rules shared by serializers (and later by tests)."""
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from .models import Session
 
@@ -24,3 +24,8 @@ def find_speaker_conflicts(speakers, start, end, exclude_pk=None):
         if clash:
             conflicts[speaker] = clash
     return conflicts
+
+
+def sessions_outside_window(event, start, end) -> QuerySet:
+    """Sessions of `event` that would fall outside the proposed [start, end] window."""
+    return event.sessions.filter(Q(start_time__lt=start) | Q(end_time__gt=end))

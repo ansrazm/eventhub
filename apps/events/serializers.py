@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from .exceptions import ScheduleConflict
 from .models import Event, Session, Speaker, Track
-from .services import find_speaker_conflicts, find_track_conflict
+from .services import find_speaker_conflicts, find_track_conflict, sessions_outside_window
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,12 @@ class EventSerializer(serializers.ModelSerializer):
         end = attrs.get("end_time", getattr(self.instance, "end_time", None))
         if start and end and end <= start:
             raise serializers.ValidationError({"end_time": "End time must be after start time."})
+        if self.instance and start and end:
+            stray = sessions_outside_window(self.instance, start, end).first()
+            if stray:
+                raise serializers.ValidationError(
+                    {"start_time": f"Cannot change the event dates: session '{stray.title}' would fall outside them."}
+                )
         return attrs
 
 

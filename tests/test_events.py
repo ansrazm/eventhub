@@ -167,3 +167,21 @@ def test_speaker_crud_permissions(org_client, att_client, anon):
 
 def test_speaker_search(anon, speaker, speaker2):
     assert anon.get("/api/v1/speakers/", {"search": "turing"}).data["count"] == 1
+
+
+def test_cannot_shrink_event_window_past_scheduled_sessions(org_client, event, track_a):
+    from apps.events.models import Session
+
+    Session.objects.create(event=event, track=track_a, title="Keynote", start_time=at(10), end_time=at(11))
+    url = f"{EVENTS}{event.pk}/"
+
+    def patch(start, end):
+        body = {"start_time": start.isoformat(), "end_time": end.isoformat()}
+        return org_client.patch(url, body, format="json")
+
+    res = patch(at(10, 30), at(18))
+    assert res.status_code == 400 and "Keynote" in str(res.data["start_time"])
+    assert patch(at(9), at(10, 30)).status_code == 400
+    # widening the window, or shrinking it while still containing every session, is fine
+    assert patch(at(8), at(20)).status_code == 200
+    assert patch(at(10), at(11)).status_code == 200
