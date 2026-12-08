@@ -4,8 +4,8 @@
 {% cover_style e.pk as cover %}
 <a href="{% url 'web:event-detail' e.pk %}"
    class="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md">
-  {% if e.cover %}<img src="{{ e.cover.url }}" alt="" loading="lazy" class="h-36 w-full shrink-0 object-cover">
-  {% else %}<div class="h-36 shrink-0" style="{{ cover }}" aria-hidden="true"></div>{% endif %}
+  {% if e.cover %}{% include "web/_cover_photo.html" with photo=e.cover alt="" %}
+  {% else %}<div class="aspect-[2/1] w-full shrink-0" style="{{ cover }}" aria-hidden="true"></div>{% endif %}
   <div class="flex flex-1 flex-col p-5">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{{ e.start_time|date:"D, d M Y" }}</span>
