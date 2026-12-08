@@ -17,8 +17,9 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from apps.events.locking import lock_tracks
+from apps.events.locking import lock_speakers, lock_tracks
 from apps.events.models import Event, Session, Speaker, Track
+from apps.events.services import find_speaker_conflicts
 from apps.events.views import visible_events
 from apps.registrations.models import Registration
 
@@ -188,6 +189,11 @@ def _save_session(request, form, event, success_message):
     try:
         with transaction.atomic():
             lock_tracks([track.pk if track else None])
+            data = form.cleaned_data
+            lock_speakers(data["speakers"])
+            if find_speaker_conflicts(data["speakers"], data["start_time"], data["end_time"], form.instance.pk):
+                form.add_error(None, "A speaker was just booked in this slot. Please choose another time.")
+                return None
             form.save()
     except IntegrityError:
         form.add_error(None, "That time slot was just taken by another session. Please choose a different time.")

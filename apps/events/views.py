@@ -4,10 +4,11 @@ from rest_framework import viewsets
 
 from .exceptions import ScheduleConflict
 from .filters import EventFilter, SessionFilter, TrackFilter
-from .locking import lock_tracks
+from .locking import lock_speakers, lock_tracks
 from .models import Event, Session, Speaker, Track
 from .permissions import IsEventOwnerOrReadOnly, IsOrganizerOrReadOnly
 from .serializers import EventSerializer, SessionSerializer, SpeakerSerializer, TrackSerializer
+from .services import find_speaker_conflicts
 
 
 def visible_events(user):
@@ -82,11 +83,20 @@ class SessionViewSet(viewsets.ModelViewSet):
         # Serializer validation catches conflicts early; the ExclusionConstraint is the
         # safety net for two concurrent requests racing for the same slot.
         track = serializer.validated_data.get("track")
-        previous = serializer.instance.track_id if serializer.instance else None
+        instance = serializer.instance
+        previous = instance.track_id if instance else None
+        data = serializer.validated_data
+        speakers = data["speakers"] if "speakers" in data else list(instance.speakers.all()) if instance else []
+        start = data.get("start_time") or instance.start_time
+        end = data.get("end_time") or instance.end_time
         try:
             with transaction.atomic():
                 # Serialize writers per track so a race ends in a 409, never a deadlock 500.
                 lock_tracks([previous, track.pk if track else None])
+                lock_speakers(speakers)
+                # Re-check under the lock: another request may have booked a speaker since validation.
+                if find_speaker_conflicts(speakers, start, end, instance.pk if instance else None):
+                    raise ScheduleConflict({"speakers": ["A speaker was just booked in this slot."]})
                 serializer.save()
         except IntegrityError as exc:
             if "no_overlapping_sessions_in_track" in str(exc):

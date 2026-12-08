@@ -1,4 +1,4 @@
-from .models import Track
+from .models import Speaker, Track
 
 
 def lock_tracks(track_ids):
@@ -12,3 +12,14 @@ def lock_tracks(track_ids):
     ids = sorted({pk for pk in track_ids if pk})
     if ids:
         list(Track.objects.select_for_update().filter(pk__in=ids).order_by("pk").values_list("pk", flat=True))
+
+
+def lock_speakers(speakers):
+    """Row-lock speakers (in id order) until the transaction ends.
+
+    Speaker double-booking has no database constraint, so writers sharing a speaker must queue up
+    and re-check for conflicts after getting the lock. Call after `lock_tracks` (same order everywhere).
+    """
+    ids = sorted({speaker.pk for speaker in speakers})
+    if ids:
+        list(Speaker.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk").values_list("pk"))

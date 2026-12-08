@@ -198,7 +198,7 @@ docs/ERD.md        database schema diagram + constraints
 - **Times** are stored and returned in UTC (`USE_TZ=True`); clients send ISO-8601 with offset.
 - **Django 5.1+** (the brief says 5.0+) because `CheckConstraint(condition=...)` is the non-deprecated spelling.
 - **Concurrent scheduling.** Writes lock the affected track rows (in id order) so two requests for the same slot queue up
-  instead of deadlocking inside the exclusion constraint.
+  instead of deadlocking inside the exclusion constraint. Speaker rows are locked the same way, then conflicts are re-checked.
 - **Web auth** uses Django sessions with CSRF protection; JWT is for the API.
 - **Admin.** Registrations cannot be added or edited in Django admin (view and delete only), because that would bypass
   the capacity and duplicate rules.
@@ -206,8 +206,8 @@ docs/ERD.md        database schema diagram + constraints
 
 ## Known limitations
 
-- Speaker double-booking is checked in application code only. Two simultaneous requests booking one speaker into
-  *different* tracks could both succeed (same-track overlaps are blocked by the database).
+- Speaker double-booking is prevented in the API and web UI (row locks plus a re-check), not by a database constraint,
+  so edits made through Django admin or the ORM skip that check.
 - Rate limiting covers the API. The web login and sign-up forms are not throttled.
 - The Docker setup is for local evaluation and runs Django's `runserver`. A real deployment should run `gunicorn` with
   `config.settings.prod` behind an HTTPS proxy.
