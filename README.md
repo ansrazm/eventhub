@@ -85,6 +85,8 @@ python manage.py runserver
 
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
   track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file.
+  The search box suggests matching events as you type (`GET /events/suggest/`, same filters as the list, drafts stay hidden),
+  the city filter applies as soon as it changes, and the header stays pinned while scrolling.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
   attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 5 MB). Organizers can only manage their own events.
 - **Small screens:** a sticky bar keeps the remaining seats and the register action in reach.

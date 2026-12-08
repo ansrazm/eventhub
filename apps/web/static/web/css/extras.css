@@ -1,0 +1,12 @@
+/*
+ * Utilities the sticky header and the search suggestions need that app.css did not compile yet.
+ * Names match Tailwind's, so after the next Tailwind rebuild (see README "Frontend") this file can be deleted.
+ */
+.sticky{position:sticky}
+.top-0{top:0}
+.top-full{top:100%}
+.z-40{z-index:40}
+.max-h-96{max-height:24rem}
+.overflow-y-auto{overflow-y:auto}
+.bg-white\/90{background-color:rgb(255 255 255/.9)}
+@media (min-width:1024px){.lg\:top-24{top:6rem}}

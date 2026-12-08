@@ -5,12 +5,14 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateformat import format as format_date
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 from rest_framework.exceptions import NotFound
 
 from apps.events.models import Event, Session, Track
@@ -58,25 +60,30 @@ def _tab_url(params, key):
     return f"?{encoded}" if encoded else "?"
 
 
-def event_list(request):
-    qs = _events_with_counts(request.user).select_related("organizer")
-    q = request.GET.get("q", "").strip()
-    city = request.GET.get("city", "").strip()
-    when = request.GET.get("when", "")
-    if when not in {key for key, _ in QUICK_TABS if key}:
-        when = ""
-    show_past = when == "all"
+def _clean_when(raw):
+    return raw if raw in {key for key, _ in QUICK_TABS if key} else ""
 
+
+def _filter_events(qs, q, city, when):
+    """The list page's search, city and quick-tab filters, shared with the search suggestions."""
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q))
     if city:
         qs = qs.filter(city__iexact=city)
-    if not show_past:
+    if when != "all":
         starts_before, ends_after = quick_window(when, timezone.now())
         qs = qs.filter(end_time__gte=ends_after)
         if starts_before:
             qs = qs.filter(start_time__lt=starts_before)
-    qs = qs.order_by("start_time", "id")
+    return qs.order_by("start_time", "id")
+
+
+def event_list(request):
+    q = request.GET.get("q", "").strip()
+    city = request.GET.get("city", "").strip()
+    when = _clean_when(request.GET.get("when", ""))
+    show_past = when == "all"
+    qs = _filter_events(_events_with_counts(request.user).select_related("organizer"), q, city, when)
 
     cities = (
         visible_events(request.user).exclude(city="").order_by("city").values_list("city", flat=True).distinct()
@@ -100,6 +107,34 @@ def event_list(request):
         "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when),
         "total": page.paginator.count, "tabs": tabs,
     })
+
+
+SUGGEST_MIN_CHARS = 2
+SUGGEST_MAX_CHARS = 100
+SUGGEST_LIMIT = 5
+
+
+@never_cache
+@require_GET
+def event_suggest(request):
+    """Typeahead for the list page: the first few events the same filters would list, as JSON."""
+    q = request.GET.get("q", "").strip()[:SUGGEST_MAX_CHARS]
+    if len(q) < SUGGEST_MIN_CHARS:
+        return JsonResponse({"q": q, "total": 0, "results": []})
+    qs = _filter_events(
+        _events_with_counts(request.user), q, request.GET.get("city", "").strip(),
+        _clean_when(request.GET.get("when", "")),
+    )
+    results = [
+        {
+            "title": e.title,
+            "date": format_date(e.start_time, "D, d M Y"),
+            "place": e.city or e.venue_name,
+            "url": reverse("web:event-detail", args=[e.pk]),
+        }
+        for e in qs[:SUGGEST_LIMIT]
+    ]
+    return JsonResponse({"q": q, "total": qs.count(), "results": results})
 
 
 def event_detail(request, pk):

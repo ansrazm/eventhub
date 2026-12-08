@@ -9,6 +9,7 @@ app_name = "web"
 
 urlpatterns = [
     path("", views.event_list, name="event-list"),
+    path("events/suggest/", views.event_suggest, name="event-suggest"),
     path("events/<int:pk>/", views.event_detail, name="event-detail"),
     path("events/<int:pk>/calendar.ics", views.event_calendar, name="event-calendar"),
     path("events/<int:pk>/register/", views.event_register, name="event-register"),
