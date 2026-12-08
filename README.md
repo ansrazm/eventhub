@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="360" alt="EventHub"></p>
+
 # EventHub
 
 REST API and web UI for managing technical conferences: events, tracks, sessions, speakers and attendee registration.

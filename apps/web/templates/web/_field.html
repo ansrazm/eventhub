@@ -3,6 +3,13 @@
     {{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}
   </label>
   {{ field }}
-  {% if field.help_text %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text|safe }}</p>{% endif %}
+  {% if field.name == "password1" %}
+    <ul data-password-rules class="mt-2 space-y-1 text-xs text-slate-500">
+      <li data-rule="length"><span data-mark>○</span> At least 8 characters</li>
+      <li data-rule="numeric"><span data-mark>○</span> Not only numbers</li>
+      <li data-rule="match"><span data-mark>○</span> Both passwords match</li>
+    </ul>
+    <p class="mt-1 text-xs text-slate-400">Common passwords and ones similar to your details are rejected.</p>
+  {% elif field.help_text and field.name != "password2" %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text|safe }}</p>{% endif %}
   {% for error in field.errors %}<p class="mt-1 text-xs font-medium text-rose-600">{{ error }}</p>{% endfor %}
 </div>

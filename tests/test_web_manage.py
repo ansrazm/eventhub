@@ -318,8 +318,8 @@ def test_detail_page_shows_tools_only_to_the_owner(organizer, attendee, event, t
 
 
 def test_nav_shows_manage_link_for_organizers_only(organizer, attendee):
-    assert b"Manage" in logged_in(organizer).get(reverse("web:event-list")).content
-    assert b">Manage<" not in logged_in(attendee).get(reverse("web:event-list")).content
+    assert b">My events<" in logged_in(organizer).get(reverse("web:event-list")).content
+    assert b">My events<" not in logged_in(attendee).get(reverse("web:event-list")).content
 
 
 def test_custom_error_pages(attendee):
