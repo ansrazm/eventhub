@@ -55,7 +55,7 @@ python manage.py runserver
 
 | Variable | Default | Description |
 |---|---|---|
-| `SECRET_KEY` | *(required)* | Django secret key |
+| `SECRET_KEY` | *(required)* | Django secret key; also signs JWTs (HS256), so use a random value of at least 32 characters |
 | `DEBUG` | `False` | Debug mode |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `DATABASE_URL` | *(required)* | e.g. `postgres://user:pass@host:5432/db` |

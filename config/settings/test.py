@@ -1,6 +1,7 @@
 import os
 
-os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
+# Always override: a short SECRET_KEY inherited from .env makes PyJWT warn (HS256 wants >= 32 bytes).
+os.environ["SECRET_KEY"] = "test-secret-key-not-for-production-use-0123456789abcdef"
 
 from .base import *  # noqa: E402,F401,F403
 

@@ -32,7 +32,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DJANGO_SETTINGS_MODULE: config.settings.test
-      SECRET_KEY: ci-secret-key
+      SECRET_KEY: ci-secret-key-not-for-production-use-0123456789abcdef
       DATABASE_URL: postgres://eventhub:eventhub@localhost:5432/eventhub
     steps:
       - uses: actions/checkout@v4
