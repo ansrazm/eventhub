@@ -26,7 +26,7 @@
       {% for e in events %}
       <tr>
         <td class="px-5 py-4">
-          <a href="{% url 'web:event-detail' e.pk %}" class="font-semibold text-slate-900 hover:text-indigo-700">{{ e.title }}</a>
+          <a href="{% url 'web:event-detail' e.pk %}?back={% url 'web:manage-events' %}" class="font-semibold text-slate-900 hover:text-indigo-700">{{ e.title }}</a>
           <span class="block text-xs text-slate-500">{{ e.venue_name }}{% if e.city %}, {{ e.city }}{% endif %}</span>
         </td>
         <td class="whitespace-nowrap px-5 py-4 text-slate-600">{{ e.start_time|date:"d M Y, H:i" }}</td>

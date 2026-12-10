@@ -131,6 +131,7 @@ def test_request_sends_key_model_and_messages(ai_on):
     assert request.get_header("Authorization") == "Bearer sk-or-test-key"
     body = json.loads(request.data)
     assert body["model"] == "some/model" and body["messages"] == [{"role": "user", "content": "hi"}]
+    assert body["reasoning"] == {"effort": "low"} and body["max_tokens"] >= 2000
     assert urlopen.call_args.kwargs["timeout"] == ai_on.OPENROUTER_TIMEOUT
 
 
@@ -146,6 +147,34 @@ def test_request_failures_become_safe_errors(ai_on, failure):
     assert "sk-or-test-key" not in str(caught.value)
 
 
+@pytest.mark.parametrize(("status", "hint"), [
+    (401, "API key"), (402, "credit"), (404, "OPENROUTER_MODEL"), (429, "rate limited"), (500, "rejected the request"),
+])
+def test_http_errors_get_a_specific_hint(ai_on, status, hint):
+    failure = urllib.error.HTTPError("u", status, "x", {}, io.BytesIO(b'{"error": {"message": "nope"}}'))
+    with mock.patch("urllib.request.urlopen", side_effect=failure):
+        with pytest.raises(ai.AIError, match=hint):
+            ai._request_completion([])
+
+
+def test_json_mode_refusal_is_retried_without_it(ai_on):
+    refused = urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"response_format not supported"))
+    with mock.patch("urllib.request.urlopen", side_effect=[refused, completion("ok")]) as urlopen:
+        assert ai._request_completion([]) == "ok"
+    first, second = (json.loads(c.args[0].data) for c in urlopen.call_args_list)
+    assert "response_format" in first and "response_format" not in second
+
+
+def test_a_second_400_is_reported(ai_on):
+    def refuse(*args, **kwargs):
+        raise urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(b"{}"))
+
+    with mock.patch("urllib.request.urlopen", side_effect=refuse) as urlopen:
+        with pytest.raises(ai.AIError):
+            ai._request_completion([])
+    assert urlopen.call_count == 2
+
+
 @pytest.mark.parametrize("payload", [
     b"not json", b"{}", b'{"choices": []}', b'{"choices": [{"message": {"content": ""}}]}',
 ])
@@ -153,6 +182,14 @@ def test_request_rejects_malformed_replies(ai_on, payload):
     with mock.patch("urllib.request.urlopen", return_value=FakeResponse(payload)):
         with pytest.raises(ai.AIError):
             ai._request_completion([])
+
+
+def test_empty_reply_is_logged_with_its_finish_reason(ai_on, caplog):
+    empty = FakeResponse(json.dumps({"choices": [{"message": {"content": None}, "finish_reason": "length"}]}).encode())
+    with mock.patch("urllib.request.urlopen", return_value=empty), caplog.at_level("WARNING", logger="apps.events.ai"):
+        with pytest.raises(ai.AIError, match="no answer"):
+            ai._request_completion([])
+    assert "finish_reason=length" in caplog.text
 
 
 def test_draft_event_end_to_end(ai_on):

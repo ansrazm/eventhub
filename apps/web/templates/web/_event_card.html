@@ -2,7 +2,7 @@
 {% seat_status e.registered_count e.capacity as seats %}
 {% when_label e.start_time e.end_time as soon %}
 {% cover_style e.pk as cover %}
-<a href="{% url 'web:event-detail' e.pk %}"
+<a href="{% url 'web:event-detail' e.pk %}?back={{ request.get_full_path|urlencode:'' }}"
    class="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md">
   {% if e.cover %}{% include "web/_cover_photo.html" with photo=e.cover alt="" %}
   {% else %}<div class="aspect-[8/3] w-full shrink-0" style="{{ cover }}" aria-hidden="true"></div>{% endif %}

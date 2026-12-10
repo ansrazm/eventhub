@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode, urlsplit
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -139,6 +140,35 @@ def event_suggest(request):
     return JsonResponse({"q": q, "total": qs.count(), "results": results})
 
 
+def _back_link(request):
+    """Where the detail page's back link goes: the page the visitor came from, passed along as ``?back=``.
+
+    Only the three pages that link to events are accepted (matched by path, so nothing external can sneak in);
+    anything else falls back to the plain list. Returns (url, label, value to carry through the forms).
+    """
+    raw = (request.POST.get("back") or request.GET.get("back") or "")[:500]
+    parts = urlsplit(raw)
+    labels = {
+        reverse("web:event-list"): "All events",
+        reverse("web:my-registrations"): "My registrations",
+        reverse("web:manage-events"): "My events",
+    }
+    default = (reverse("web:event-list"), "All events", "")
+    if parts.scheme or parts.netloc or parts.path not in labels:
+        return default
+    url = parts.path + (f"?{parts.query}" if parts.query else "")
+    if parts.path == reverse("web:event-list"):
+        return (url, "Back to results", url) if parts.query else default
+    return url, labels[parts.path], url
+
+
+def _detail_redirect(request, event):
+    """Back to the event page, keeping the back link intact after registering or cancelling."""
+    url = reverse("web:event-detail", args=[event.pk])
+    _, _, back = _back_link(request)
+    return redirect(f"{url}?{urlencode({'back': back})}" if back else url)
+
+
 def event_detail(request, pk):
     event = get_object_or_404(_events_with_counts(request.user).select_related("organizer"), pk=pk)
     tracks = Track.objects.filter(event=event).prefetch_related(
@@ -153,9 +183,11 @@ def event_detail(request, pk):
     seats_left = max(event.capacity - event.registered_count, 0)
     is_open = event.status == Event.Status.PUBLISHED and event.end_time > timezone.now()
     can_manage = request.user.is_authenticated and (request.user.is_staff or event.organizer_id == request.user.id)
+    back_url, back_label, back_param = _back_link(request)
     return render(request, "web/event_detail.html", {
         "event": event, "tracks": tracks, "my_registration": my_registration,
         "seats_left": seats_left, "is_open": is_open, "can_manage": can_manage,
+        "back_url": back_url, "back_label": back_label, "back_param": back_param,
     })
 
 
@@ -178,7 +210,7 @@ def event_register(request, pk):
         messages.error(request, str(exc.detail))
     else:
         messages.success(request, f"You're registered for {event.title}.")
-    return redirect("web:event-detail", pk=event.pk)
+    return _detail_redirect(request, event)
 
 
 @login_required
@@ -194,7 +226,7 @@ def event_cancel(request, pk):
     nxt = request.POST.get("next")
     if nxt == "my":
         return redirect("web:my-registrations")
-    return redirect("web:event-detail", pk=event.pk)
+    return _detail_redirect(request, event)
 
 
 @login_required

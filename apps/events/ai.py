@@ -51,18 +51,40 @@ def build_messages(prompt, now):
     ]
 
 
-def _request_completion(messages):
-    """POST to OpenRouter's chat completions endpoint and return the reply text."""
-    body = json.dumps({
+HTTP_HINTS = {
+    401: "OpenRouter rejected the API key. Check OPENROUTER_API_KEY.",
+    403: "OpenRouter rejected the API key or the model is not allowed for it.",
+    402: "The OpenRouter account has no credit for this model. Add credit or switch OPENROUTER_MODEL to a free model.",
+    404: "OpenRouter has no available endpoint for this model. Check OPENROUTER_MODEL.",
+    429: "The AI model is rate limited right now. Wait a minute and try again.",
+}
+
+
+def _error_detail(exc):
+    """What the provider said went wrong, for the server log only (never contains our key)."""
+    try:
+        raw = exc.read(2000).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - best effort; a body that cannot be read just means less log detail
+        return ""
+    try:
+        return str(json.loads(raw)["error"]["message"])[:300]
+    except (ValueError, KeyError, TypeError):
+        return raw[:300]
+
+
+def _post(messages, *, json_mode):
+    payload = {
         "model": settings.OPENROUTER_MODEL,
         "messages": messages,
         "temperature": 0.4,
-        "max_tokens": 700,
-        "response_format": {"type": "json_object"},
-    }).encode()
+        "max_tokens": 2000,  # headroom for "reasoning" models, which spend tokens thinking before they answer
+        "reasoning": {"effort": "low"},  # keep that thinking short; models without reasoning ignore this
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
         f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions",
-        data=body,
+        data=json.dumps(payload).encode(),
         method="POST",
         headers={
             "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
@@ -70,23 +92,42 @@ def _request_completion(messages):
             "X-Title": "EventHub",
         },
     )
+    with urllib.request.urlopen(request, timeout=settings.OPENROUTER_TIMEOUT) as response:  # noqa: S310
+        return json.load(response)
+
+
+def _request_completion(messages):
+    """POST to OpenRouter's chat completions endpoint and return the reply text."""
     try:
-        with urllib.request.urlopen(request, timeout=settings.OPENROUTER_TIMEOUT) as response:  # noqa: S310
-            payload = json.load(response)
+        try:
+            payload = _post(messages, json_mode=True)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 400:
+                raise
+            # Some models/providers refuse JSON mode; the prompt already asks for JSON, so retry without it.
+            logger.info("OpenRouter refused JSON mode (%s); retrying without it", _error_detail(exc))
+            payload = _post(messages, json_mode=False)
     except urllib.error.HTTPError as exc:
-        logger.warning("OpenRouter returned HTTP %s", exc.code)
-        raise AIError("The AI service rejected the request. Try again in a moment.") from exc
+        logger.warning(
+            "OpenRouter returned HTTP %s for model %s: %s", exc.code, settings.OPENROUTER_MODEL, _error_detail(exc)
+        )
+        raise AIError(HTTP_HINTS.get(exc.code, "The AI service rejected the request. Try again in a moment.")) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.warning("OpenRouter unreachable: %s", exc)
         raise AIError("The AI service is unreachable right now. Fill the form in manually or try again.") from exc
     except ValueError as exc:
         raise AIError("The AI service sent a reply that could not be read.") from exc
     try:
-        content = payload["choices"][0]["message"]["content"]
+        choice = payload["choices"][0]
+        content = choice["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
         raise AIError("The AI service sent an unexpected reply.") from exc
     if not isinstance(content, str) or not content.strip():
-        raise AIError("The AI service sent an empty reply.")
+        logger.warning(
+            "OpenRouter returned no text for model %s (finish_reason=%s)",
+            settings.OPENROUTER_MODEL, choice.get("finish_reason"),
+        )
+        raise AIError("The AI model returned no answer. Try again, or pick a different OPENROUTER_MODEL.")
     return content
 
 

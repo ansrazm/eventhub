@@ -11,7 +11,7 @@
 {% when_label event.start_time event.end_time as soon %}
 {% seat_status event.registered_count event.capacity as seats %}
 {% cover_style event.pk as cover %}
-<a href="{% url 'web:event-list' %}" class="text-sm text-indigo-600 hover:underline">← All events</a>
+<a href="{{ back_url }}" class="text-sm text-indigo-600 hover:underline">← {{ back_label }}</a>
 
 <div class="mt-3 grid gap-8 lg:grid-cols-[1fr_340px]">
   <div>
@@ -147,14 +147,14 @@
           <p class="mb-3 rounded-lg bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-700">✓ You're registered</p>
           <form method="post" action="{% url 'web:event-cancel' event.pk %}"
                 onsubmit="return confirm('Cancel your registration?');">
-            {% csrf_token %}
+            {% csrf_token %}{% if back_param %}<input type="hidden" name="back" value="{{ back_param }}">{% endif %}
             <button class="w-full rounded-lg border border-rose-300 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">Cancel registration</button>
           </form>
         {% elif seats_left == 0 %}
           <p class="rounded-lg bg-rose-50 px-4 py-3 text-center text-sm font-semibold text-rose-700">This event is full</p>
         {% else %}
           <form method="post" action="{% url 'web:event-register' event.pk %}">
-            {% csrf_token %}
+            {% csrf_token %}{% if back_param %}<input type="hidden" name="back" value="{{ back_param }}">{% endif %}
             <button class="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Reserve my seat</button>
           </form>
         {% endif %}
@@ -186,7 +186,7 @@
       <span class="rounded-lg bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700">Full</span>
     {% else %}
       <form method="post" action="{% url 'web:event-register' event.pk %}">
-        {% csrf_token %}
+        {% csrf_token %}{% if back_param %}<input type="hidden" name="back" value="{{ back_param }}">{% endif %}
         <button class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">Reserve seat</button>
       </form>
     {% endif %}
