@@ -13,3 +13,6 @@ REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405
     "DEFAULT_THROTTLE_RATES": {"anon": "100000/min", "user": "100000/min", "auth": "100000/min"},
 }
+
+# Never call the real provider from tests; AI tests switch it on with the `settings` fixture.
+OPENROUTER_API_KEY = ""

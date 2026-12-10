@@ -18,6 +18,7 @@ urlpatterns = [
     # organizer pages
     path("manage/", manage.my_events, name="manage-events"),
     path("events/new/", manage.event_create, name="event-create"),
+    path("events/new/ai-draft/", manage.event_ai_draft, name="event-ai-draft"),
     path("events/<int:pk>/edit/", manage.event_edit, name="event-edit"),
     path("events/<int:pk>/publish/", manage.event_publish, name="event-publish"),
     path("events/<int:pk>/delete/", manage.event_delete, name="event-delete"),

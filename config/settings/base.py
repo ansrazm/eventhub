@@ -122,6 +122,13 @@ REST_FRAMEWORK = {
     },
 }
 
+# Optional "Draft with AI" on the create-event page; the feature is off while the key is empty.
+OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", default="")
+OPENROUTER_MODEL = env("OPENROUTER_MODEL", default="openai/gpt-4o-mini")
+OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
+OPENROUTER_TIMEOUT = env.int("OPENROUTER_TIMEOUT", default=25)
+AI_DRAFTS_PER_HOUR = env.int("AI_DRAFTS_PER_HOUR", default=20)
+
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env.int("JWT_ACCESS_MINUTES", default=15)),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=env.int("JWT_REFRESH_DAYS", default=7)),

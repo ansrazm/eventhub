@@ -80,6 +80,8 @@ python manage.py runserver
 | `LOG_LEVEL` | `INFO` | Level of the `apps` logger |
 | `CSRF_TRUSTED_ORIGINS` | *(empty)* | Comma-separated origins, needed for web forms behind an HTTPS proxy or tunnel |
 | `BEHIND_PROXY` | `False` | Trust `X-Forwarded-Proto`; enable only behind a proxy that sets it |
+| `OPENROUTER_API_KEY` | *(empty)* | Enables *Draft with AI* on the create-event page; empty hides it |
+| `OPENROUTER_MODEL` / `AI_DRAFTS_PER_HOUR` | `openai/gpt-4o-mini` / `20` | Model used, and per-organizer hourly budget |
 
 ### Sharing a demo via Cloudflare Tunnel (optional)
 
@@ -110,6 +112,12 @@ Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `http
   the city filter applies as soon as it changes, and the header stays pinned while scrolling.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
   attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 5 MB). Organizers can only manage their own events.
+- **Draft with AI (optional):** with `OPENROUTER_API_KEY` set, the create-event page has a box where an organizer describes
+  the event in a sentence; the model proposes title, description, venue, capacity and times, which fill the form for review
+  (`POST /events/new/ai-draft/`, JSON, organizers only, nothing saved). Model output is clamped and validated, past dates and
+  bad numbers are dropped, and the normal form validation still runs on save. Each organizer has an hourly budget, the
+  provider call has a timeout, and failures show a plain message. It uses the standard library (no extra dependency) and
+  tests mock the provider, so the suite never needs a key or network.
 - **Small screens:** a sticky bar keeps the remaining seats and the register action in reach.
 
 The compiled stylesheet (`apps/web/static/web/css/app.css`) is committed, so running the app needs no Node or build step.

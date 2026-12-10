@@ -4,19 +4,24 @@ Rules mirror the API: only organizers (and staff) may write, and only the owning
 staff) may touch an event and everything that hangs off it.
 """
 
+import time
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from apps.events import ai
 from apps.events.locking import lock_speakers, lock_tracks
 from apps.events.models import Event, Session, Speaker, Track
 from apps.events.services import find_speaker_conflicts
@@ -45,10 +50,10 @@ def _owned_event(request, pk):
     return event
 
 
-def _form_page(request, form, *, title, submit_label, back_url, back_label, half_fields=(), subtitle=""):
+def _form_page(request, form, *, title, submit_label, back_url, back_label, half_fields=(), subtitle="", ai_url=None):
     return render(request, "web/manage/form.html", {
         "form": form, "title": title, "submit_label": submit_label, "subtitle": subtitle,
-        "back_url": back_url, "back_label": back_label, "half_fields": set(half_fields),
+        "back_url": back_url, "back_label": back_label, "half_fields": set(half_fields), "ai_url": ai_url,
     })
 
 
@@ -82,7 +87,38 @@ def event_create(request):
         request, form, title="Create event", submit_label="Create event",
         back_url=reverse("web:manage-events"), back_label="My events",
         half_fields={"capacity", "city", "start_time", "end_time"},
+        ai_url=reverse("web:event-ai-draft") if ai.is_enabled() else None,
     )
+
+
+AI_PROMPT_MIN, AI_PROMPT_MAX = 10, 600
+
+
+def _take_ai_slot(user):
+    """Per-user hourly budget for AI drafts (each one costs money); True while the user is under it."""
+    key = f"ai-draft:{user.pk}:{int(time.time() // 3600)}"
+    cache.add(key, 0, timeout=3600)
+    return cache.incr(key) <= settings.AI_DRAFTS_PER_HOUR
+
+
+@organizer_required
+@require_POST
+def event_ai_draft(request):
+    """Fill the create form from a short description. Returns JSON; nothing is saved here."""
+    if not ai.is_enabled():
+        return JsonResponse({"error": "AI drafting is not set up on this server."}, status=503)
+    prompt = request.POST.get("prompt", "").strip()
+    if len(prompt) < AI_PROMPT_MIN:
+        return JsonResponse({"error": "Describe your event in a bit more detail (a short sentence)."}, status=400)
+    if len(prompt) > AI_PROMPT_MAX:
+        return JsonResponse({"error": f"Keep the description under {AI_PROMPT_MAX} characters."}, status=400)
+    if not _take_ai_slot(request.user):
+        return JsonResponse({"error": "You have reached the hourly limit for AI drafts. Try again later."}, status=429)
+    try:
+        fields = ai.draft_event(prompt)
+    except ai.AIError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+    return JsonResponse({"fields": fields})
 
 
 @organizer_required
