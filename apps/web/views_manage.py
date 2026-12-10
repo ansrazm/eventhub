@@ -331,3 +331,27 @@ def speaker_create(request):
         back_url=back_url, back_label="Back", half_fields={"name", "email"},
         subtitle="Speakers are shared across events. You can then assign them to sessions.",
     )
+
+
+@organizer_required
+def speaker_edit(request, pk):
+    speaker = get_object_or_404(Speaker, pk=pk)
+    form = SpeakerForm(request.POST or None, instance=speaker)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Speaker '{speaker.name}' updated.")
+        return redirect("web:speaker-list")
+    return _form_page(
+        request, form, title=f"Edit {speaker.name}", submit_label="Save changes",
+        back_url=reverse("web:speaker-list"), back_label="Speakers", half_fields={"name", "email"},
+    )
+
+
+@organizer_required
+@require_POST
+def speaker_delete(request, pk):
+    """Same rule as the API: any organizer may remove a speaker; they are dropped from their sessions."""
+    speaker = get_object_or_404(Speaker, pk=pk)
+    speaker.delete()
+    messages.success(request, f"Speaker '{speaker.name}' was deleted.")
+    return redirect("web:speaker-list")

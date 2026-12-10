@@ -31,6 +31,8 @@ urlpatterns = [
     path("sessions/<int:pk>/delete/", manage.session_delete, name="session-delete"),
     path("speakers/", manage.speaker_list, name="speaker-list"),
     path("speakers/new/", manage.speaker_create, name="speaker-create"),
+    path("speakers/<int:pk>/edit/", manage.speaker_edit, name="speaker-edit"),
+    path("speakers/<int:pk>/delete/", manage.speaker_delete, name="speaker-delete"),
     path(
         "login/",
         auth_views.LoginView.as_view(template_name="web/auth/login.html", authentication_form=LoginForm,

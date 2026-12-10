@@ -16,7 +16,17 @@
     <p class="font-semibold text-slate-900">{{ s.name }}</p>
     <p class="text-sm text-slate-500">{% if s.company %}{{ s.company }} · {% endif %}{{ s.email }}</p>
     {% if s.bio %}<p class="mt-2 text-sm text-slate-600">{{ s.bio }}</p>{% endif %}
-    <p class="mt-3 text-xs text-slate-400">{{ s.session_count }} session{{ s.session_count|pluralize }}</p>
+    <div class="mt-3 flex items-center justify-between gap-3">
+      <p class="text-xs text-slate-400">{{ s.session_count }} session{{ s.session_count|pluralize }}</p>
+      <div class="flex items-center gap-3 text-sm">
+        <a href="{% url 'web:speaker-edit' s.pk %}" class="font-medium text-indigo-600 hover:underline">Edit</a>
+        <form method="post" action="{% url 'web:speaker-delete' s.pk %}" class="inline"
+              onsubmit="return confirm('Delete {{ s.name|escapejs }}?{% if s.session_count %} They will be removed from {{ s.session_count }} session{{ s.session_count|pluralize }}.{% endif %} This cannot be undone.');">
+          {% csrf_token %}
+          <button class="font-medium text-rose-700 hover:underline">Delete</button>
+        </form>
+      </div>
+    </div>
   </li>
   {% endfor %}
 </ul>

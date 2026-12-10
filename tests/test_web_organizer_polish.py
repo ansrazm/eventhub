@@ -4,7 +4,7 @@ from django.urls import reverse
 from apps.events.models import Event
 from apps.registrations.models import Registration
 
-from .test_web_manage import event, logged_in  # noqa: F401  (reuse the fixtures/helpers)
+from .test_web_manage import event, logged_in, speaker, track  # noqa: F401  (reuse the fixtures/helpers)
 
 
 def test_my_events_shows_summary_stats(organizer, event, attendee):  # noqa: F811
@@ -87,3 +87,45 @@ def test_no_map_embed_without_a_real_place(client, event):  # noqa: F811
     event.venue_name = "TBA"
     event.save()
     assert "<iframe" not in client.get(reverse("web:event-detail", args=[event.pk])).content.decode()
+
+
+# -- speaker management ---------------------------------------------------------------------
+
+
+def test_speaker_list_offers_edit_and_delete(organizer, speaker):  # noqa: F811
+    page = logged_in(organizer).get(reverse("web:speaker-list"))
+    assert reverse("web:speaker-edit", args=[speaker.pk]).encode() in page.content
+    assert reverse("web:speaker-delete", args=[speaker.pk]).encode() in page.content
+
+
+def test_speaker_edit_updates_and_keeps_email_unique(organizer, speaker):  # noqa: F811
+    from apps.events.models import Speaker
+
+    other = Speaker.objects.create(name="Other", email="other@example.com")
+    client = logged_in(organizer)
+    url = reverse("web:speaker-edit", args=[speaker.pk])
+    assert client.get(url).status_code == 200
+    clash = client.post(url, {"name": speaker.name, "email": other.email})
+    assert clash.status_code == 200 and Speaker.objects.get(pk=speaker.pk).email != other.email
+    ok = client.post(url, {"name": "Renamed", "email": speaker.email, "company": "ACME", "bio": ""})
+    assert ok.status_code == 302 and Speaker.objects.get(pk=speaker.pk).name == "Renamed"
+
+
+def test_speaker_delete_is_post_only_and_drops_them_from_sessions(organizer, event, track, speaker):  # noqa: F811
+    from apps.events.models import Session, Speaker
+
+    session = Session.objects.create(
+        event=event, track=track, title="Talk", start_time=event.start_time, end_time=event.end_time
+    )
+    session.speakers.add(speaker)
+    client = logged_in(organizer)
+    url = reverse("web:speaker-delete", args=[speaker.pk])
+    assert client.get(url).status_code == 405 and Speaker.objects.filter(pk=speaker.pk).exists()
+    assert client.post(url).status_code == 302
+    assert not Speaker.objects.filter(pk=speaker.pk).exists() and session.speakers.count() == 0
+
+
+def test_speaker_management_requires_an_organizer(attendee, speaker):  # noqa: F811
+    client = logged_in(attendee)
+    assert client.get(reverse("web:speaker-edit", args=[speaker.pk])).status_code == 403
+    assert client.post(reverse("web:speaker-delete", args=[speaker.pk])).status_code == 403

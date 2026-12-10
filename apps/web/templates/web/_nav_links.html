@@ -2,7 +2,7 @@
 <a href="{% url 'web:event-list' %}" {% if current == 'event-list' or current == 'event-detail' %}aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>Events</a>
 {% if user.is_organizer %}
 <a href="{% url 'web:manage-events' %}" {% if current == 'manage-events' or current == 'event-create' %}aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>My events</a>
-<a href="{% url 'web:speaker-list' %}" {% if current == 'speaker-list' or current == 'speaker-create' %}aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>Speakers</a>
+<a href="{% url 'web:speaker-list' %}" {% if current == 'speaker-list' or current == 'speaker-create' or current == 'speaker-edit' %}aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700"{% else %}class="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"{% endif %}>Speakers</a>
 {% endif %}
 <span class="hidden flex-1 md:block"></span>
 {% if user.is_authenticated %}
