@@ -1,4 +1,5 @@
-from datetime import timedelta
+import calendar
+from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import urlencode, urlsplit
 
 from django.contrib import messages
@@ -140,16 +141,72 @@ def event_suggest(request):
     return JsonResponse({"q": q, "total": qs.count(), "results": results})
 
 
+CAL_CHIPS_PER_DAY = 3
+
+
+def _parse_month(raw, today):
+    """First day of the month in ``?month=YYYY-MM``; anything unusable falls back to the current month."""
+    try:
+        year, month = (int(part) for part in raw.split("-"))
+        return date(year, month, 1) if 1900 <= year <= 2200 else date(today.year, today.month, 1)
+    except (ValueError, AttributeError):
+        return date(today.year, today.month, 1)
+
+
+def event_calendar_month(request):
+    """Month grid (plus an agenda list for small screens) of the events the visitor may see, in UTC."""
+    today = timezone.now().date()
+    first = _parse_month(request.GET.get("month", ""), today)
+    next_first = (first + timedelta(days=31)).replace(day=1)
+    prev_first = (first - timedelta(days=1)).replace(day=1)
+    weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(first.year, first.month)
+    grid_start, grid_end = weeks[0][0], weeks[-1][-1]
+    window_start = datetime.combine(grid_start, time.min, tzinfo=UTC)
+    window_end = datetime.combine(grid_end + timedelta(days=1), time.min, tzinfo=UTC)
+    events = list(
+        _events_with_counts(request.user).filter(start_time__lt=window_end, end_time__gt=window_start)
+        .order_by("start_time", "id")
+    )
+
+    by_day = {}
+    for e in events:
+        day = max(e.start_time.date(), grid_start)
+        last = min(max((e.end_time - timedelta(microseconds=1)).date(), e.start_time.date()), grid_end)
+        while day <= last:
+            by_day.setdefault(day, []).append(e)
+            day += timedelta(days=1)
+
+    grid = []
+    for week in weeks:
+        row = []
+        for day in week:
+            day_events = by_day.get(day, [])
+            row.append({
+                "date": day, "in_month": day.month == first.month, "is_today": day == today,
+                "events": day_events[:CAL_CHIPS_PER_DAY], "more": max(0, len(day_events) - CAL_CHIPS_PER_DAY),
+            })
+        grid.append(row)
+
+    in_month = [e for e in events if e.start_time.date() < next_first and e.end_time.date() >= first]
+    return render(request, "web/event_calendar.html", {
+        "month": first, "grid": grid, "agenda": in_month,
+        "prev_month": prev_first.strftime("%Y-%m"), "next_month": next_first.strftime("%Y-%m"),
+        "is_current": first == today.replace(day=1), "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "back": request.get_full_path(),
+    })
+
+
 def _back_link(request):
     """Where the detail page's back link goes: the page the visitor came from, passed along as ``?back=``.
 
-    Only the three pages that link to events are accepted (matched by path, so nothing external can sneak in);
+    Only the pages that link to events are accepted (matched by path, so nothing external can sneak in);
     anything else falls back to the plain list. Returns (url, label, value to carry through the forms).
     """
     raw = (request.POST.get("back") or request.GET.get("back") or "")[:500]
     parts = urlsplit(raw)
     labels = {
         reverse("web:event-list"): "All events",
+        reverse("web:calendar"): "Calendar",
         reverse("web:my-registrations"): "My registrations",
         reverse("web:manage-events"): "My events",
     }

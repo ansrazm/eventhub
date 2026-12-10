@@ -1,0 +1,6 @@
+<div class="inline-flex rounded-lg bg-white p-0.5 text-sm ring-1 ring-slate-200" role="group" aria-label="Events view">
+  <a href="{% url 'web:event-list' %}" {% if active == 'list' %}aria-current="true"{% endif %}
+     class="rounded-md px-3 py-1.5 font-medium {% if active == 'list' %}bg-slate-900 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">List</a>
+  <a href="{% url 'web:calendar' %}" {% if active == 'calendar' %}aria-current="true"{% endif %}
+     class="rounded-md px-3 py-1.5 font-medium {% if active == 'calendar' %}bg-slate-900 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">Calendar</a>
+</div>

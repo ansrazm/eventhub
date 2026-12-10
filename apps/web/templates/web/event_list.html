@@ -7,9 +7,12 @@
     <h1 class="text-3xl font-bold tracking-tight text-slate-900">Technical events &amp; conferences</h1>
     <p class="mt-1 text-slate-500">Browse upcoming events, explore the schedule and reserve your seat.</p>
   </div>
-  {% if user.is_organizer %}
-    <a href="{% url 'web:event-create' %}" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">+ Create event</a>
-  {% endif %}
+  <div class="flex items-center gap-2">
+    {% include "web/_view_toggle.html" with active="list" %}
+    {% if user.is_organizer %}
+      <a href="{% url 'web:event-create' %}" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">+ Create event</a>
+    {% endif %}
+  </div>
 </div>
 
 <nav aria-label="Quick filters" class="mb-4 flex flex-wrap gap-2">
