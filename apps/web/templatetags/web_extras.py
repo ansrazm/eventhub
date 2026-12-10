@@ -63,10 +63,22 @@ def cover_style(pk):
 NO_PLACE = {"tba", "tbd", "tbc", "online", "virtual", "remote"}
 
 
+def _place_query(event):
+    """Text to look the venue up with, or '' when there is no real place (TBA, Online, ...)."""
+    if not event.venue_name or event.venue_name.strip().lower() in NO_PLACE:
+        return ""
+    return ", ".join(part for part in (event.venue_name, event.venue_address, event.city) if part)
+
+
 @register.filter
 def map_url(event):
     """Google Maps search link for the venue, or '' when there is no real place to look up."""
-    if not event.venue_name or event.venue_name.strip().lower() in NO_PLACE:
-        return ""
-    query = ", ".join(part for part in (event.venue_name, event.venue_address, event.city) if part)
-    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": query})
+    query = _place_query(event)
+    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": query}) if query else ""
+
+
+@register.filter
+def map_embed_url(event):
+    """Keyless Google Maps embed URL for an iframe, or '' when there is no real place to show."""
+    query = _place_query(event)
+    return "https://maps.google.com/maps?" + urlencode({"q": query, "output": "embed"}) if query else ""

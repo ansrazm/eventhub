@@ -72,3 +72,18 @@ def test_no_maps_link_without_a_real_place(client, event, name):  # noqa: F811
     event.venue_name = name
     event.save()
     assert "Open in Maps" not in client.get(reverse("web:event-detail", args=[event.pk])).content.decode()
+
+
+def test_event_page_embeds_a_map_for_real_venues(client, event):  # noqa: F811
+    event.status = Event.Status.PUBLISHED
+    event.venue_name, event.city = "Convention Hall", "Pekanbaru"
+    event.save()
+    html = client.get(reverse("web:event-detail", args=[event.pk])).content.decode()
+    assert "<iframe" in html and "maps.google.com/maps?q=Convention+Hall%2C+Pekanbaru&amp;output=embed" in html
+
+
+def test_no_map_embed_without_a_real_place(client, event):  # noqa: F811
+    event.status = Event.Status.PUBLISHED
+    event.venue_name = "TBA"
+    event.save()
+    assert "<iframe" not in client.get(reverse("web:event-detail", args=[event.pk])).content.decode()
