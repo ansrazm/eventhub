@@ -11,6 +11,7 @@
   var input = form.querySelector('input[name="q"]');
   var city = form.querySelector('select[name="city"]');
   var when = form.querySelector('input[name="when"]');
+  var date = form.querySelector('input[name="date"]');
   var list = form.querySelector('[data-suggestions]');
   var live = form.querySelector('[data-suggestions-live]');
   var url = form.getAttribute('data-suggest-url');
@@ -135,6 +136,7 @@
     var params = new URLSearchParams({ q: q });
     if (city && city.value) params.set('city', city.value);
     if (when && when.value) params.set('when', when.value);
+    if (date && date.value) params.set('date', date.value);
     fetch(url + '?' + params.toString(), {
       signal: controller.signal,
       credentials: 'same-origin',

@@ -54,8 +54,8 @@ def quick_window(when, now):
 
 def _tab_url(params, key):
     params = params.copy()
-    params.pop("page", None)
-    params.pop("when", None)
+    for name in ("page", "when", "date", "month"):
+        params.pop(name, None)
     if key:
         params["when"] = key
     encoded = params.urlencode()
@@ -66,15 +66,44 @@ def _clean_when(raw):
     return raw if raw in {key for key, _ in QUICK_TABS if key} else ""
 
 
-def _filter_events(qs, q, city, when):
-    """The list page's search, city and quick-tab filters, shared with the search suggestions."""
+def _parse_day(raw):
+    """``?date=YYYY-MM-DD`` as a date; anything unusable means no day filter."""
+    try:
+        day = date.fromisoformat(raw)
+    except (TypeError, ValueError):
+        return None
+    return day if 1900 <= day.year <= 2200 else None
+
+
+def _midnight(day):
+    return datetime.combine(day, time.min, tzinfo=UTC)
+
+
+def _covered_days(start, end, first, last):
+    """The UTC days between ``first`` and ``last`` that an event covers (ending at midnight adds none)."""
+    day = max(start.date(), first)
+    stop = min(max((end - timedelta(microseconds=1)).date(), start.date()), last)
+    while day <= stop:
+        yield day
+        day += timedelta(days=1)
+
+
+def _filter_events(qs, q, city, when, day=None):
+    """The list page's search, city, quick-tab and day filters, shared with the search suggestions.
+
+    A picked day replaces the quick tabs, so past days can be browsed too.
+    """
     if q:
         qs = qs.filter(
             Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q) | Q(city__icontains=q)
         )
     if city:
         qs = qs.filter(city__iexact=city)
-    if when != "all":
+    if day:
+        qs = qs.filter(start_time__lt=_midnight(day + timedelta(days=1))).filter(
+            Q(end_time__gt=_midnight(day)) | Q(start_time__gte=_midnight(day))
+        )
+    elif when != "all":
         starts_before, ends_after = quick_window(when, timezone.now())
         qs = qs.filter(end_time__gte=ends_after)
         if starts_before:
@@ -82,12 +111,67 @@ def _filter_events(qs, q, city, when):
     return qs.order_by("start_time", "id")
 
 
+def _list_url(params, **changes):
+    """The list page URL with some query parameters replaced; a None value removes that parameter."""
+    params = params.copy()
+    params.pop("page", None)
+    for key, value in changes.items():
+        params.pop(key, None)
+        if value:
+            params[key] = value
+    encoded = params.urlencode()
+    return f"?{encoded}" if encoded else "?"
+
+
+def _mini_calendar(request, q, city, selected):
+    """Sidebar month grid: marks the days with matching events, each linking to that day's list."""
+    today = timezone.now().date()
+    raw_month = request.GET.get("month", "")
+    first = _parse_month(raw_month, selected or today)
+    next_first = (first + timedelta(days=31)).replace(day=1)
+    prev_first = (first - timedelta(days=1)).replace(day=1)
+    weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(first.year, first.month)
+    start, end = weeks[0][0], weeks[-1][-1]
+
+    events = _filter_events(visible_events(request.user), q, city, "all").filter(
+        start_time__lt=_midnight(end + timedelta(days=1)), end_time__gte=_midnight(start)
+    )
+    busy = set()
+    for starts, ends in events.values_list("start_time", "end_time"):
+        busy.update(_covered_days(starts, ends, start, end))
+
+    params = request.GET
+    return {
+        "month": first,
+        "weekdays": ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
+        "prev_url": _list_url(params, month=prev_first.strftime("%Y-%m")),
+        "next_url": _list_url(params, month=next_first.strftime("%Y-%m")),
+        "weeks": [
+            [
+                {
+                    "date": day,
+                    "in_month": day.month == first.month,
+                    "is_today": day == today,
+                    "selected": day == selected,
+                    "has_events": day in busy,
+                    # clicking the selected day again clears it
+                    "url": _list_url(params, date=None if day == selected else day.isoformat(), when=None,
+                                     month=first.strftime("%Y-%m")),
+                }
+                for day in week
+            ]
+            for week in weeks
+        ],
+    }
+
+
 def event_list(request):
     q = request.GET.get("q", "").strip()
     city = request.GET.get("city", "").strip()
-    when = _clean_when(request.GET.get("when", ""))
+    day = _parse_day(request.GET.get("date", ""))
+    when = "" if day else _clean_when(request.GET.get("when", ""))
     show_past = when == "all"
-    qs = _filter_events(_events_with_counts(request.user).select_related("organizer"), q, city, when)
+    qs = _filter_events(_events_with_counts(request.user).select_related("organizer"), q, city, when, day)
 
     cities = (
         visible_events(request.user).exclude(city="").order_by("city").values_list("city", flat=True).distinct()
@@ -104,12 +188,14 @@ def event_list(request):
     query = request.GET.copy()
     query.pop("page", None)
     tabs = [
-        {"label": label, "url": _tab_url(request.GET, key), "active": key == when} for key, label in QUICK_TABS
+        {"label": label, "url": _tab_url(request.GET, key), "active": not day and key == when}
+        for key, label in QUICK_TABS
     ]
     return render(request, "web/event_list.html", {
         "page": page, "q": q, "city": city, "when": when, "show_past": show_past, "cities": cities,
-        "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when),
-        "total": page.paginator.count, "tabs": tabs,
+        "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when or day),
+        "total": page.paginator.count, "tabs": tabs, "day": day,
+        "mini": _mini_calendar(request, q, city, day),
     })
 
 
@@ -127,7 +213,7 @@ def event_suggest(request):
         return JsonResponse({"q": q, "total": 0, "results": []})
     qs = _filter_events(
         _events_with_counts(request.user), q, request.GET.get("city", "").strip(),
-        _clean_when(request.GET.get("when", "")),
+        _clean_when(request.GET.get("when", "")), _parse_day(request.GET.get("date", "")),
     )
     results = [
         {
@@ -170,11 +256,8 @@ def event_calendar_month(request):
 
     by_day = {}
     for e in events:
-        day = max(e.start_time.date(), grid_start)
-        last = min(max((e.end_time - timedelta(microseconds=1)).date(), e.start_time.date()), grid_end)
-        while day <= last:
+        for day in _covered_days(e.start_time, e.end_time, grid_start, grid_end):
             by_day.setdefault(day, []).append(e)
-            day += timedelta(days=1)
 
     grid = []
     for week in weeks:

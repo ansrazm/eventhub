@@ -107,7 +107,7 @@ Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `http
 ## Web UI
 
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
-  track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file.
+  track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file. The events page has a mini calendar on wide screens: days with events are dotted, and picking one filters the list.
   The search box suggests matching events as you type (`GET /events/suggest/`, same filters as the list, drafts stay hidden),
   the city filter applies as soon as it changes, and the header stays pinned while scrolling.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
