@@ -50,10 +50,27 @@ def _owned_event(request, pk):
     return event
 
 
-def _form_page(request, form, *, title, submit_label, back_url, back_label, half_fields=(), subtitle="", ai_url=None):
+EVENT_SECTIONS = (
+    ("Basics", "What the event is about.", ("title", "description")),
+    ("Venue", "Where attendees go and how many can come.", ("venue_name", "venue_address", "city", "capacity")),
+    ("Schedule", "Start and end are in UTC.", ("start_time", "end_time")),
+    ("Publishing", "Control who sees the event and add a cover image.", ("status", "cover")),
+)
+
+
+def _form_page(
+    request, form, *, title, submit_label, back_url, back_label,
+    half_fields=(), subtitle="", ai_url=None, sections=None,
+):
+    """Render the shared organizer form. `sections` groups fields under headings; without it the form is flat."""
+    grouped = [
+        {"title": name, "hint": hint, "fields": [form[f] for f in field_names]}
+        for name, hint, field_names in (sections or ())
+    ]
     return render(request, "web/manage/form.html", {
         "form": form, "title": title, "submit_label": submit_label, "subtitle": subtitle,
         "back_url": back_url, "back_label": back_label, "half_fields": set(half_fields), "ai_url": ai_url,
+        "sections": grouped,
     })
 
 
@@ -71,7 +88,16 @@ def my_events(request):
         registered_count=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED)),
         session_count=Count("sessions", distinct=True),
     ).order_by("-start_time", "id")
-    return render(request, "web/manage/my_events.html", {"events": events})
+    events = list(events)
+    live = [e for e in events if e.status == Event.Status.PUBLISHED]
+    stats = {
+        "total": len(events),
+        "published": len(live),
+        "drafts": sum(1 for e in events if e.status == Event.Status.DRAFT),
+        "registered": sum(e.registered_count for e in live),
+        "seats": sum(e.capacity for e in live),
+    }
+    return render(request, "web/manage/my_events.html", {"events": events, "stats": stats})
 
 
 @organizer_required
@@ -86,7 +112,7 @@ def event_create(request):
     return _form_page(
         request, form, title="Create event", submit_label="Create event",
         back_url=reverse("web:manage-events"), back_label="My events",
-        half_fields={"capacity", "city", "start_time", "end_time"},
+        half_fields={"capacity", "city", "start_time", "end_time"}, sections=EVENT_SECTIONS,
         ai_url=reverse("web:event-ai-draft") if ai.is_enabled() else None,
     )
 
@@ -132,7 +158,7 @@ def event_edit(request, pk):
     return _form_page(
         request, form, title=f"Edit {event.title}", submit_label="Save changes",
         back_url=_detail_url(event), back_label="Back to event",
-        half_fields={"capacity", "city", "start_time", "end_time"},
+        half_fields={"capacity", "city", "start_time", "end_time"}, sections=EVENT_SECTIONS,
     )
 
 

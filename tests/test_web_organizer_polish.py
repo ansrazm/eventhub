@@ -1,0 +1,45 @@
+import pytest
+from django.urls import reverse
+
+from apps.events.models import Event
+from apps.registrations.models import Registration
+
+from .test_web_manage import event, logged_in  # noqa: F401  (reuse the fixtures/helpers)
+
+
+def test_my_events_shows_summary_stats(organizer, event, attendee):  # noqa: F811
+    Registration.objects.create(event=event, user=attendee)
+    Event.objects.create(
+        organizer=organizer, title="Later", venue_name="X", capacity=5, status=Event.Status.DRAFT,
+        start_time=event.start_time, end_time=event.end_time,
+    )
+    page = logged_in(organizer).get(reverse("web:manage-events"))
+    stats = page.context["stats"]
+    assert stats["total"] == 2 and stats["drafts"] == 1
+    assert stats["published"] == (1 if event.status == Event.Status.PUBLISHED else 0)
+    assert b"Seats filled" in page.content and b">View<" in page.content
+
+
+def test_my_events_without_events_has_no_stats_block(organizer):
+    page = logged_in(organizer).get(reverse("web:manage-events"))
+    assert page.context["stats"]["total"] == 0
+    assert b"Seats filled" not in page.content
+
+
+@pytest.mark.parametrize("name", ["event-create"])
+def test_event_form_is_grouped_into_sections(organizer, name):
+    page = logged_in(organizer).get(reverse(f"web:{name}"))
+    titles = [s["title"] for s in page.context["sections"]]
+    assert titles == ["Basics", "Venue", "Schedule", "Publishing"]
+    grouped = [f.name for s in page.context["sections"] for f in s["fields"]]
+    assert sorted(grouped) == sorted(page.context["form"].fields)
+
+
+def test_edit_form_uses_the_same_sections(organizer, event):  # noqa: F811
+    page = logged_in(organizer).get(reverse("web:event-edit", args=[event.pk]))
+    assert len(page.context["sections"]) == 4 and b"Publishing" in page.content
+
+
+def test_flat_forms_still_render_without_sections(organizer):
+    page = logged_in(organizer).get(reverse("web:speaker-create"))
+    assert page.status_code == 200 and page.context["sections"] == []

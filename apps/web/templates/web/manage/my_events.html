@@ -14,6 +14,26 @@
 </div>
 
 {% if events %}
+<dl class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Events</dt>
+    <dd class="mt-1 text-2xl font-bold text-slate-900">{{ stats.total }}</dd>
+  </div>
+  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Published</dt>
+    <dd class="mt-1 text-2xl font-bold text-emerald-700">{{ stats.published }}</dd>
+  </div>
+  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Drafts</dt>
+    <dd class="mt-1 text-2xl font-bold text-amber-700">{{ stats.drafts }}</dd>
+  </div>
+  <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Seats filled</dt>
+    <dd class="mt-1 text-2xl font-bold text-slate-900">{{ stats.registered }}<span class="text-base font-medium text-slate-500"> / {{ stats.seats }}</span></dd>
+    <p class="mt-0.5 text-xs text-slate-500">Published events only</p>
+  </div>
+</dl>
+
 <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
   <table class="min-w-full divide-y divide-slate-100 text-sm">
     <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -44,6 +64,7 @@
             <button class="px-2 font-semibold text-emerald-700 hover:underline">Publish</button>
           </form>
           {% endif %}
+          <a href="{% url 'web:event-detail' e.pk %}?back={% url 'web:manage-events' %}" class="px-2 text-indigo-600 hover:underline">View</a>
           <a href="{% url 'web:event-attendees' e.pk %}" class="px-2 text-indigo-600 hover:underline">Attendees</a>
           <a href="{% url 'web:event-edit' e.pk %}" class="px-2 text-indigo-600 hover:underline">Edit</a>
         </td>
