@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django import template
 from django.utils import timezone
 
@@ -56,3 +58,15 @@ def cover_style(pk):
         "background-image: radial-gradient(circle at 18% 20%, rgba(255,255,255,.28), transparent 55%), "
         f"linear-gradient(135deg, {start}, {end})"
     )
+
+
+NO_PLACE = {"tba", "tbd", "tbc", "online", "virtual", "remote"}
+
+
+@register.filter
+def map_url(event):
+    """Google Maps search link for the venue, or '' when there is no real place to look up."""
+    if not event.venue_name or event.venue_name.strip().lower() in NO_PLACE:
+        return ""
+    query = ", ".join(part for part in (event.venue_name, event.venue_address, event.city) if part)
+    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": query})

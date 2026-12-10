@@ -55,3 +55,20 @@ def test_speaker_checkboxes_are_styled_through_the_list_wrapper(organizer, event
     page = logged_in(organizer).get(reverse("web:session-create", args=[event.pk]))
     html = page.content.decode()
     assert "[&amp;_input]:h-4" in html
+
+
+def test_event_page_links_to_maps_for_real_venues(client, event):  # noqa: F811
+    event.status = Event.Status.PUBLISHED
+    event.venue_name, event.venue_address, event.city = "Convention Hall", "Jl. Pattimura 1", "Pekanbaru"
+    event.save()
+    html = client.get(reverse("web:event-detail", args=[event.pk])).content.decode()
+    assert "google.com/maps/search/?api=1&amp;query=Convention+Hall%2C+Jl.+Pattimura+1%2C+Pekanbaru" in html
+    assert "Open in Maps" in html
+
+
+@pytest.mark.parametrize("name", ["TBA", "Online", " virtual "])
+def test_no_maps_link_without_a_real_place(client, event, name):  # noqa: F811
+    event.status = Event.Status.PUBLISHED
+    event.venue_name = name
+    event.save()
+    assert "Open in Maps" not in client.get(reverse("web:event-detail", args=[event.pk])).content.decode()

@@ -54,7 +54,8 @@
       <div class="rounded-xl border border-slate-200 bg-white p-4">
         <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Where</dt>
         <dd class="mt-1 text-slate-800">{{ event.venue_name }}{% if event.city %}, {{ event.city }}{% endif %}
-          {% if event.venue_address %}<span class="block text-slate-500">{{ event.venue_address }}</span>{% endif %}</dd>
+          {% if event.venue_address %}<span class="block text-slate-500">{{ event.venue_address }}</span>{% endif %}
+          {% with maps=event|map_url %}{% if maps %}<a href="{{ maps }}" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block text-sm font-medium text-indigo-600 hover:underline">Open in Maps ↗</a>{% endif %}{% endwith %}</dd>
       </div>
     </dl>
 
