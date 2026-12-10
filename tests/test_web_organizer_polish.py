@@ -43,3 +43,15 @@ def test_edit_form_uses_the_same_sections(organizer, event):  # noqa: F811
 def test_flat_forms_still_render_without_sections(organizer):
     page = logged_in(organizer).get(reverse("web:speaker-create"))
     assert page.status_code == 200 and page.context["sections"] == []
+
+
+def test_nav_badge_only_for_organizers(organizer, attendee):  # noqa: F811
+    url = reverse("web:event-list")
+    assert b">Organizer<" in logged_in(organizer).get(url).content
+    assert b">Attendee<" not in logged_in(attendee).get(url).content
+
+
+def test_speaker_checkboxes_are_styled_through_the_list_wrapper(organizer, event):  # noqa: F811
+    page = logged_in(organizer).get(reverse("web:session-create", args=[event.pk]))
+    html = page.content.decode()
+    assert "[&amp;_input]:h-4" in html

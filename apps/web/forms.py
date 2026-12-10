@@ -13,6 +13,11 @@ INPUT_CLASS = (
     "placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
 )
 CHECKBOX_CLASS = "h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+# A checkbox *list* puts its class on the wrapper div, so style the options through it instead.
+CHECKBOX_LIST_CLASS = (
+    "space-y-2 text-sm text-slate-700 [&_label]:flex [&_label]:items-center [&_label]:gap-2 "
+    "[&_input]:h-4 [&_input]:w-4 [&_input]:rounded [&_input]:border-slate-300 [&_input]:text-indigo-600"
+)
 
 
 class TailwindMixin:
@@ -21,8 +26,12 @@ class TailwindMixin:
     def _style_fields(self):
         for field in self.fields.values():
             widget = field.widget
-            is_checkbox = isinstance(widget, forms.CheckboxSelectMultiple | forms.CheckboxInput)
-            css = CHECKBOX_CLASS if is_checkbox else INPUT_CLASS
+            if isinstance(widget, forms.CheckboxSelectMultiple):
+                css = CHECKBOX_LIST_CLASS
+            elif isinstance(widget, forms.CheckboxInput):
+                css = CHECKBOX_CLASS
+            else:
+                css = INPUT_CLASS
             widget.attrs["class"] = f"{widget.attrs.get('class', '')} {css}".strip()
 
 
