@@ -18,6 +18,16 @@ Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authenticati
 - **Role-based permissions** with object-level ownership checks, plus draft/cancelled events hidden from outsiders.
 - **Production hygiene:** rate limiting, request-id access logging, OpenAPI docs, Docker, CI with a coverage gate.
 
+## Screenshots
+
+| Events: search, mini calendar and map | Event detail and schedule |
+|---|---|
+| ![Events page](docs/screenshots/events.png) | ![Event detail](docs/screenshots/event-detail.png) |
+| **Monthly calendar** | **Organizer: My events** |
+| ![Calendar](docs/screenshots/calendar.png) | ![My events](docs/screenshots/my-events.png) |
+| **Organizer: edit event** | **API docs (Swagger UI)** |
+| ![Edit event form](docs/screenshots/event-form.png) | ![Swagger UI](docs/screenshots/api-docs.png) |
+
 ## Quick start (Docker)
 
 ```bash
@@ -110,7 +120,8 @@ Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `http
   track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file. The events page has a mini calendar on wide screens: days with events are dotted, and picking one filters the list. Events with coordinates also appear on a map beside it (OpenStreetMap tiles are loaded from the visitor's browser).
   The search box suggests matching events as you type (`GET /events/suggest/`, same filters as the list, drafts stay hidden),
   the city filter applies as soon as it changes, and the header stays pinned while scrolling.
-- **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
+- **Calendar:** `/calendar/` shows a month at a time, with an agenda list that doubles as the small-screen view.
+- **Organizers:** create and edit events, publish a draft in one click, manage tracks, sessions and speakers, and view
   attendee lists. Events can have an optional cover photo (JPG, PNG or WebP, up to 5 MB). Organizers can only manage their own events.
 - **Draft with AI (optional):** with `OPENROUTER_API_KEY` set, the create-event page has a box where an organizer describes
   the event in a sentence; the model proposes title, description, venue, capacity and times, which fill the form for review
@@ -197,7 +208,7 @@ pytest --cov-fail-under=90              # what CI enforces
 
 With Docker: `docker compose exec web pip install -r requirements-dev.txt && docker compose exec web pytest`.
 
-The suite (190+ tests) covers: auth flows, permissions, session conflicts and speaker double-booking, capacity, duplicate,
+The suite (320+ tests) covers: auth flows, permissions, session conflicts and speaker double-booking, capacity, duplicate,
 cancel and re-register rules, database constraints exercised through the ORM, the web UI, throttling, logging, a query-count
 guard against N+1, and **multi-threaded race tests** against real PostgreSQL. pytest always uses `config.settings.test`.
 Tests deliberately use PostgreSQL (not SQLite) because the core guarantees depend on `EXCLUDE` constraints and row locks.
@@ -232,6 +243,8 @@ docs/ERD.md        database schema diagram + constraints
 - **Django 5.1+** (the brief says 5.0+) because `CheckConstraint(condition=...)` is the non-deprecated spelling.
 - **Concurrent scheduling.** Writes lock the affected track rows (in id order) so two requests for the same slot queue up
   instead of deadlocking inside the exclusion constraint. Speaker rows are locked the same way, then conflicts are re-checked.
+- **Map.** Coordinates are optional and entered by the organizer (no geocoding service). The events page plots at most 200
+  matching events; the public OpenStreetMap tile server suits a demo, and heavier traffic needs its own tile provider.
 - **Web auth** uses Django sessions with CSRF protection; JWT is for the API.
 - **Admin.** Registrations cannot be added or edited in Django admin (view and delete only), because that would bypass
   the capacity and duplicate rules.
