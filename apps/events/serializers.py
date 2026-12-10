@@ -17,7 +17,8 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = (
-            "id", "title", "description", "venue_name", "venue_address", "city", "cover",
+            "id", "title", "description", "venue_name", "venue_address", "city",
+            "latitude", "longitude", "cover",
             "capacity", "registered_count", "available_seats",
             "start_time", "end_time", "status", "organizer",
             "created_at", "updated_at",
@@ -53,6 +54,11 @@ class EventSerializer(serializers.ModelSerializer):
         end = attrs.get("end_time", getattr(self.instance, "end_time", None))
         if start and end and end <= start:
             raise serializers.ValidationError({"end_time": "End time must be after start time."})
+        latitude = attrs.get("latitude", getattr(self.instance, "latitude", None))
+        longitude = attrs.get("longitude", getattr(self.instance, "longitude", None))
+        if (latitude is None) != (longitude is None):
+            missing = "latitude" if latitude is None else "longitude"
+            raise serializers.ValidationError({missing: "Set both latitude and longitude, or neither."})
         if self.instance and start and end:
             stray = sessions_outside_window(self.instance, start, end).first()
             if stray:

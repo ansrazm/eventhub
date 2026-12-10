@@ -165,6 +165,27 @@ def _mini_calendar(request, q, city, selected):
     }
 
 
+MAP_MAX_EVENTS = 200
+
+
+def _map_points(request, qs):
+    """Pins for every event matching the filters (not just this page) that has coordinates."""
+    back = urlencode({"back": request.get_full_path()})
+    rows = qs.filter(latitude__isnull=False).values_list(
+        "pk", "title", "venue_name", "start_time", "latitude", "longitude"
+    )[:MAP_MAX_EVENTS]
+    return [
+        {
+            "title": title,
+            "meta": f"{format_date(start, 'D, d M Y')} · {venue}",
+            "lat": float(latitude),
+            "lng": float(longitude),
+            "url": f"{reverse('web:event-detail', args=[pk])}?{back}",
+        }
+        for pk, title, venue, start, latitude, longitude in rows
+    ]
+
+
 def event_list(request):
     q = request.GET.get("q", "").strip()
     city = request.GET.get("city", "").strip()
@@ -196,6 +217,7 @@ def event_list(request):
         "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when or day),
         "total": page.paginator.count, "tabs": tabs, "day": day,
         "mini": _mini_calendar(request, q, city, day),
+        "map_points": _map_points(request, qs),
     })
 
 

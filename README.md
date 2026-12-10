@@ -107,7 +107,7 @@ Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `http
 ## Web UI
 
 - **Attendees:** browse with *Upcoming / Today / This weekend / All* tabs plus search and city filter, view the schedule by
-  track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file. The events page has a mini calendar on wide screens: days with events are dotted, and picking one filters the list.
+  track, sign up, reserve or cancel a seat, see *My registrations*, and download an event as an `.ics` calendar file. The events page has a mini calendar on wide screens: days with events are dotted, and picking one filters the list. Events with coordinates also appear on a map beside it (OpenStreetMap tiles are loaded from the visitor's browser).
   The search box suggests matching events as you type (`GET /events/suggest/`, same filters as the list, drafts stay hidden),
   the city filter applies as soon as it changes, and the header stays pinned while scrolling.
 - **Organizers:** create and edit events, publish a draft in one click, manage tracks and sessions, add speakers and view
@@ -261,6 +261,7 @@ docs/ERD.md        database schema diagram + constraints
 | `gunicorn` | Production WSGI server (not used by the local Compose setup) |
 | `Pillow` | Verifies that uploaded cover photos are real images (required by `ImageField`) |
 | `whitenoise` | Serves static files from Django without a separate web server |
+| Leaflet 1.9.4 (vendored, BSD-2) | Multi-marker map on the events page with OpenStreetMap tiles; no API key or CDN |
 | Tailwind CSS (standalone CLI, build time only) | Utility-first styling without a Node toolchain |
 | `pytest`, `pytest-django`, `pytest-cov` | Test runner, Django integration, coverage gate |
 | `ruff` (CI only) | Fast linter/import sorter |

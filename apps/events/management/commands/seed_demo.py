@@ -54,7 +54,7 @@ class Command(BaseCommand):
         pycon = self._event(
             organizer, "PyCon Riau 2027", capacity=120, city="Pekanbaru",
             venue="Convention Hall Universitas Riau", address="Jl. HR Subrantas Km 12.5",
-            start=day(21, 8), end=day(21, 17),
+            coords=(0.4759, 101.3889), start=day(21, 8), end=day(21, 17),
             description="A one-day conference on Python, Django and data engineering.",
         )
         backend = self._track(pycon, "Backend", "Hall A")
@@ -69,7 +69,7 @@ class Command(BaseCommand):
         workshop = self._event(
             organizer, "Django Deep Dive Workshop", capacity=1, city="Pekanbaru",
             venue="Co-working Space Riau", address="Jl. Sudirman No. 10",
-            start=day(10, 9), end=day(10, 16),
+            coords=(0.5176, 101.4478), start=day(10, 9), end=day(10, 16),
             description="Hands-on workshop. Only one seat, so it is perfect for testing capacity.",
         )
         ws_track = self._track(workshop, "Main", "Room 1")
@@ -79,7 +79,7 @@ class Command(BaseCommand):
         meetup = self._event(
             organizer, "Cloud Native Meetup", capacity=5, city="Jakarta",
             venue="Tech Hub Jakarta", address="Jl. Gatot Subroto Kav. 5",
-            start=day(5, 18), end=day(5, 21),
+            coords=(-6.2350, 106.8230), start=day(5, 18), end=day(5, 21),
             description="Evening meetup on Kubernetes and observability.",
         )
         mt_track = self._track(meetup, "Talks", "Main stage")
@@ -91,7 +91,7 @@ class Command(BaseCommand):
         self._event(
             organizer, "DevFest Pekanbaru 2026", capacity=200, city="Pekanbaru",
             venue="Grand Ballroom", address="Jl. Jenderal Sudirman",
-            start=day(-30, 9), end=day(-30, 17), description="Last year's edition.",
+            coords=(0.5070, 101.4490), start=day(-30, 9), end=day(-30, 17), description="Last year's edition.",
         )
 
         # 5. Draft: hidden from the public list, visible to its organizer only.
@@ -130,14 +130,20 @@ class Command(BaseCommand):
         return speaker
 
     def _event(self, organizer, title, *, capacity, city, venue, address, start, end,
-               description, status=Event.Status.PUBLISHED):
-        event, _ = Event.objects.get_or_create(
+               description, status=Event.Status.PUBLISHED, coords=(None, None)):
+        latitude, longitude = coords
+        event, created = Event.objects.get_or_create(
             organizer=organizer, title=title,
             defaults={
                 "capacity": capacity, "city": city, "venue_name": venue, "venue_address": address,
+                "latitude": latitude, "longitude": longitude,
                 "start_time": start, "end_time": end, "description": description, "status": status,
             },
         )
+        # Demo data seeded before coordinates existed gets its pins too.
+        if not created and event.latitude is None and latitude is not None:
+            event.latitude, event.longitude = latitude, longitude
+            event.save(update_fields=["latitude", "longitude", "updated_at"])
         return event
 
     def _track(self, event, name, room):

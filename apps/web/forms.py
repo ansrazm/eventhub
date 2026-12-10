@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
@@ -83,12 +85,15 @@ def _describe(session):
 class EventForm(TailwindMixin, forms.ModelForm):
     start_time = _utc_datetime_field("Start time")
     end_time = _utc_datetime_field("End time")
+    # Floats, rounded in clean_*: map apps copy far more decimals than the six we store.
+    latitude = forms.FloatField(required=False, min_value=-90, max_value=90)
+    longitude = forms.FloatField(required=False, min_value=-180, max_value=180)
 
     class Meta:
         model = Event
         fields = (
             "title", "description", "venue_name", "venue_address", "city",
-            "capacity", "start_time", "end_time", "status", "cover",
+            "latitude", "longitude", "capacity", "start_time", "end_time", "status", "cover",
         )
         widgets = {"description": forms.Textarea(attrs={"rows": 5})}
         help_texts = {"status": "Drafts are visible only to you. Cancelled events close registration."}
@@ -96,10 +101,24 @@ class EventForm(TailwindMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["capacity"].widget.attrs["min"] = 1
+        self.fields["latitude"].help_text = "Optional. Puts the event on the map, e.g. 0.4759"
+        self.fields["longitude"].help_text = "In Google Maps, right-click the venue to copy both."
+        for name in ("latitude", "longitude"):
+            self.fields[name].widget.attrs["step"] = "any"
         self.fields["cover"].label = "Cover photo"
         self.fields["cover"].help_text = "Optional. JPG, PNG or WebP, up to 5 MB. Best size: 1600 x 600 (8:3)."
         self.fields["cover"].widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
         self._style_fields()
+
+    def _coordinate(self, name):
+        value = self.cleaned_data.get(name)
+        return None if value is None else Decimal(f"{value:.6f}")
+
+    def clean_latitude(self):
+        return self._coordinate("latitude")
+
+    def clean_longitude(self):
+        return self._coordinate("longitude")
 
     def clean_capacity(self):
         capacity = self.cleaned_data["capacity"]
@@ -115,6 +134,12 @@ class EventForm(TailwindMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        # A field that failed validation is absent from cleaned_data; its own error is enough.
+        if "latitude" in cleaned and "longitude" in cleaned:
+            latitude, longitude = cleaned["latitude"], cleaned["longitude"]
+            if (latitude is None) != (longitude is None):
+                missing = "latitude" if latitude is None else "longitude"
+                self.add_error(missing, "Set both latitude and longitude, or neither.")
         start, end = cleaned.get("start_time"), cleaned.get("end_time")
         if start and end:
             if end <= start:

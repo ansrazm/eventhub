@@ -52,7 +52,8 @@ def _owned_event(request, pk):
 
 EVENT_SECTIONS = (
     ("Basics", "What the event is about.", ("title", "description")),
-    ("Venue", "Where attendees go and how many can come.", ("venue_name", "venue_address", "city", "capacity")),
+    ("Venue", "Where attendees go and how many can come.", ("venue_name", "venue_address", "city", "capacity",
+                                              "latitude", "longitude")),
     ("Schedule", "Start and end are in UTC.", ("start_time", "end_time")),
     ("Publishing", "Control who sees the event and add a cover image.", ("status", "cover")),
 )
@@ -112,7 +113,7 @@ def event_create(request):
     return _form_page(
         request, form, title="Create event", submit_label="Create event",
         back_url=reverse("web:manage-events"), back_label="My events",
-        half_fields={"capacity", "city", "start_time", "end_time"}, sections=EVENT_SECTIONS,
+        half_fields={"capacity", "city", "latitude", "longitude", "start_time", "end_time"}, sections=EVENT_SECTIONS,
         ai_url=reverse("web:event-ai-draft") if ai.is_enabled() else None,
     )
 
@@ -158,7 +159,7 @@ def event_edit(request, pk):
     return _form_page(
         request, form, title=f"Edit {event.title}", submit_label="Save changes",
         back_url=_detail_url(event), back_label="Back to event",
-        half_fields={"capacity", "city", "start_time", "end_time"}, sections=EVENT_SECTIONS,
+        half_fields={"capacity", "city", "latitude", "longitude", "start_time", "end_time"}, sections=EVENT_SECTIONS,
     )
 
 

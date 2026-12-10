@@ -70,15 +70,22 @@ def _place_query(event):
     return ", ".join(part for part in (event.venue_name, event.venue_address, event.city) if part)
 
 
+def _map_target(event):
+    """Exact coordinates when the organizer set them (one precise pin), else a text search."""
+    if event.latitude is not None and event.longitude is not None:
+        return f"{event.latitude},{event.longitude}"
+    return _place_query(event)
+
+
 @register.filter
 def map_url(event):
     """Google Maps search link for the venue, or '' when there is no real place to look up."""
-    query = _place_query(event)
+    query = _map_target(event)
     return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": query}) if query else ""
 
 
 @register.filter
 def map_embed_url(event):
     """Keyless Google Maps embed URL for an iframe, or '' when there is no real place to show."""
-    query = _place_query(event)
+    query = _map_target(event)
     return "https://maps.google.com/maps?" + urlencode({"q": query, "output": "embed"}) if query else ""

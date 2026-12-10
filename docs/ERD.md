@@ -24,6 +24,8 @@ erDiagram
         string venue_name
         string venue_address
         string city
+        decimal latitude "nullable, set with longitude"
+        decimal longitude "nullable, CHECK range"
         int capacity "CHECK > 0"
         timestamptz start_time "IDX"
         timestamptz end_time "CHECK > start_time"

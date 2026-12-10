@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Events{% endblock %}
+{% block styles %}{% if map_points %}<link rel="stylesheet" href="{% static 'web/vendor/leaflet/leaflet.css' %}">{% endif %}{% endblock %}
 {% block content %}
 <div class="mb-8 flex flex-wrap items-end justify-between gap-3">
   <div>
@@ -72,7 +73,19 @@
   </div>
 {% endif %}
 </div>
-{% include "web/_mini_calendar.html" %}
+<div class="min-w-0 space-y-4">
+  {% include "web/_mini_calendar.html" %}
+  {% if map_points %}
+  <section class="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm" aria-label="Map of the listed events">
+    <div id="events-map" class="relative isolate z-0 h-72 w-full overflow-hidden rounded-xl bg-slate-100"></div>
+  </section>
+  {{ map_points|json_script:"map-points" }}
+  {% endif %}
+</div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{% static 'web/js/event-search.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'web/js/event-search.js' %}" defer></script>
+{% if map_points %}
+<script src="{% static 'web/vendor/leaflet/leaflet.js' %}" defer></script>
+<script src="{% static 'web/js/event-map.js' %}" defer></script>
+{% endif %}{% endblock %}
