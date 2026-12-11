@@ -2,6 +2,12 @@
 (function () {
   'use strict';
 
+  // Moving around the site (filters, chips, calendar, pagination) never replays it, even if ?splash is still
+  // in a link: only an entry from outside the site (typed URL, new tab, other site) can show it.
+  var inSite = false;
+  try { inSite = !!document.referrer && new URL(document.referrer).origin === window.location.origin; } catch (e) { /* ignore */ }
+  if (inSite) return;
+
   var replay = new URLSearchParams(window.location.search).has('splash');
   try {
     if (!replay && sessionStorage.getItem('eventhub-splash')) return;
