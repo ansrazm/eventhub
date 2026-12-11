@@ -94,8 +94,11 @@ def _filter_events(qs, q, city, when, day=None):
     A picked day replaces the quick tabs, so past days can be browsed too.
     """
     if q:
+        # A subquery, not a join: joining sessions would duplicate events and inflate the seat counts.
+        by_schedule = Session.objects.filter(Q(title__icontains=q) | Q(speakers__name__icontains=q))
         qs = qs.filter(
-            Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q) | Q(city__icontains=q)
+            Q(title__icontains=q) | Q(description__icontains=q) | Q(venue_name__icontains=q)
+            | Q(venue_address__icontains=q) | Q(city__icontains=q) | Q(pk__in=by_schedule.values("event_id"))
         )
     if city:
         qs = qs.filter(city__iexact=city)
@@ -217,6 +220,7 @@ def event_list(request):
         "querystring": query.urlencode(), "my_ids": my_ids, "has_filters": bool(q or city or when or day),
         "total": page.paginator.count, "tabs": tabs, "day": day,
         "mini": _mini_calendar(request, q, city, day),
+        "clear_date_url": _list_url(request.GET, date=None),
         "map_points": _map_points(request, qs),
     })
 
@@ -224,6 +228,31 @@ def event_list(request):
 SUGGEST_MIN_CHARS = 2
 SUGGEST_MAX_CHARS = 100
 SUGGEST_LIMIT = 5
+
+
+def _snippet(value, q, width=30):
+    """The part of ``value`` around the first hit of ``q``, or "" if it is not there."""
+    value = " ".join(value.split())
+    at = value.lower().find(q.lower())
+    if at < 0:
+        return ""
+    start, end = max(at - width, 0), at + len(q) + width
+    return ("…" if start else "") + value[start:end].strip() + ("…" if end < len(value) else "")
+
+
+def _match_reason(event, q):
+    """Why a suggestion matched, for hits that its title and place line do not already show."""
+    if q.lower() in event.title.lower():
+        return ""
+    sessions = list(event.sessions.all())
+    fields = [("Session", s.title) for s in sessions]
+    fields += [("Speaker", p.name) for s in sessions for p in s.speakers.all()]
+    fields += [("Venue", event.venue_name), ("Address", event.venue_address), ("About", event.description)]
+    for label, value in fields:
+        snippet = _snippet(value, q)
+        if snippet:
+            return f"{label}: {snippet}"
+    return ""
 
 
 @never_cache
@@ -243,8 +272,10 @@ def event_suggest(request):
             "date": format_date(e.start_time, "D, d M Y"),
             "place": e.city or e.venue_name,
             "url": reverse("web:event-detail", args=[e.pk]),
+            "image": e.cover.url if e.cover else "",
+            "match": _match_reason(e, q),
         }
-        for e in qs[:SUGGEST_LIMIT]
+        for e in qs.prefetch_related("sessions__speakers")[:SUGGEST_LIMIT]
     ]
     return JsonResponse({"q": q, "total": qs.count(), "results": results})
 

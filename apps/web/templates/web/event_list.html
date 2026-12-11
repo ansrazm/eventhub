@@ -28,7 +28,7 @@
   {% if when %}<input type="hidden" name="when" value="{{ when }}">{% endif %}
   {% if day %}<input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">{% endif %}
   <div class="relative">
-    <input type="search" name="q" value="{{ q }}" placeholder="Search title, venue or city…" aria-label="Search events"
+    <input type="search" name="q" value="{{ q }}" placeholder="Search events, topics or speakers…" aria-label="Search events"
            autocomplete="off"
            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
     <ul id="event-suggestions" data-suggestions role="listbox" aria-label="Suggested events" hidden
@@ -46,6 +46,10 @@
 <div class="min-w-0">
 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500" aria-live="polite">
   <p>{{ total }} event{{ total|pluralize }}{% if q %} matching “{{ q }}”{% endif %}{% if city %} in {{ city }}{% endif %}{% if day %} on {{ day|date:"j M Y" }}{% elif when == 'today' %}, today{% elif when == 'weekend' %}, this weekend{% elif not show_past %}, upcoming{% endif %}</p>
+  {% if day %}
+  <a href="{{ clear_date_url }}" class="mr-auto rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-200"
+     aria-label="Remove the date filter">{{ day|date:"j M Y" }} ✕</a>
+  {% endif %}
   {% if has_filters %}<a href="{% url 'web:event-list' %}" class="font-medium text-indigo-600 hover:underline">Clear filters</a>{% endif %}
 </div>
 

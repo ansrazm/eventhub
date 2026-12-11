@@ -72,6 +72,23 @@
     return el;
   }
 
+  // Like text(), with every occurrence of the query wrapped in <mark>.
+  function highlighted(tag, className, value, q) {
+    var el = text(tag, className, '');
+    var lower = value.toLowerCase();
+    var needle = q.toLowerCase();
+    var from = 0;
+    var at = lower.indexOf(needle);
+    while (needle && at !== -1) {
+      el.appendChild(document.createTextNode(value.slice(from, at)));
+      el.appendChild(text('mark', 'bg-transparent font-bold text-indigo-600', value.slice(at, at + q.length)));
+      from = at + q.length;
+      at = lower.indexOf(needle, from);
+    }
+    el.appendChild(document.createTextNode(value.slice(from)));
+    return el;
+  }
+
   function option(id, href, children) {
     var li = document.createElement('li');
     li.id = id;
@@ -80,7 +97,7 @@
     var a = document.createElement('a');
     a.href = href;
     a.tabIndex = -1;
-    a.className = 'block px-4 py-2.5 hover:bg-slate-50';
+    a.className = 'flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50';
     children.forEach(function (child) { a.appendChild(child); });
     li.appendChild(a);
     return li;
@@ -114,10 +131,17 @@
 
     data.results.forEach(function (r, i) {
       var meta = r.date + (r.place ? ' · ' + r.place : '');
-      options.push(option('event-suggestion-' + i, r.url, [
-        text('span', 'block text-sm font-medium text-slate-900', r.title),
-        text('span', 'block text-xs text-slate-500', meta),
-      ]));
+      var thumb = document.createElement(r.image ? 'img' : 'span');
+      thumb.className = 'h-11 w-11 shrink-0 rounded-lg bg-indigo-100 object-cover';
+      if (r.image) {
+        thumb.src = r.image;
+        thumb.alt = '';
+      }
+      var body = text('span', 'min-w-0', '');
+      body.appendChild(highlighted('span', 'block text-sm font-medium text-slate-900', r.title, data.q));
+      body.appendChild(highlighted('span', 'block text-xs text-slate-500', meta, data.q));
+      if (r.match) body.appendChild(highlighted('span', 'block truncate text-xs text-slate-500', r.match, data.q));
+      options.push(option('event-suggestion-' + i, r.url, [thumb, body]));
     });
     var more = data.total > data.results.length
       ? 'See all ' + data.total + ' results for “' + data.q + '”'
