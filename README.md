@@ -18,6 +18,13 @@ Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authenticati
 - **Role-based permissions** with object-level ownership checks, plus draft/cancelled events hidden from outsiders.
 - **Production hygiene:** rate limiting, request-id access logging, OpenAPI docs, Docker, CI with a coverage gate.
 
+## Live demo
+
+A running instance is available at **https://eventhub.xyzgamingstore.com** (login accounts are listed under
+[Demo data](#demo-data)). It is served from my own machine through a Cloudflare Tunnel, so it is only reachable while
+that machine is online. If the page does not load, run the project locally with the [Quick start](#quick-start-docker) steps below; the
+[demo video](https://youtu.be/g-j_nLuROW8) walks through the same features.
+
 ## Screenshots
 
 | Events: search, mini calendar and map | Event detail and schedule |
@@ -117,6 +124,19 @@ BEHIND_PROXY=True
 `CSRF_TRUSTED_ORIGINS` lets the web forms (sign in, registration) submit over the tunnel, and `BEHIND_PROXY` makes
 Django trust `X-Forwarded-Proto` so absolute URLs such as `.ics` links use `https`. The URL lives only as long as the
 `cloudflared` process; for a stable address use a named tunnel with your own hostname instead of the wildcards above.
+
+The live demo above uses a **named tunnel** routed to a subdomain instead of a quick tunnel:
+
+```bash
+cloudflared tunnel route dns <tunnel-name> eventhub.xyzgamingstore.com
+cloudflared tunnel run --url http://localhost:8000 <tunnel-name>
+```
+
+```dotenv
+ALLOWED_HOSTS=localhost,127.0.0.1,eventhub.xyzgamingstore.com
+CSRF_TRUSTED_ORIGINS=https://eventhub.xyzgamingstore.com
+BEHIND_PROXY=True
+```
 
 ## Web UI
 
