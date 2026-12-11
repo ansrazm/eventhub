@@ -28,6 +28,10 @@ Built with **Django 5.1+, Django REST Framework, PostgreSQL and JWT authenticati
 | **Organizer: edit event** | **API docs (Swagger UI)** |
 | ![Edit event form](docs/screenshots/event-form.png) | ![Swagger UI](docs/screenshots/api-docs.png) |
 
+**Draft with AI (optional, needs `OPENROUTER_API_KEY`)**
+
+![AI draft filling the create-event form](docs/screenshots/ai-draft.png)
+
 ## Quick start (Docker)
 
 ```bash
