@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
@@ -108,6 +109,8 @@ class EventForm(TailwindMixin, forms.ModelForm):
         self.fields["cover"].label = "Cover photo"
         self.fields["cover"].help_text = "Optional. JPG, PNG or WebP, up to 5 MB. Best size: 1600 x 600 (8:3)."
         self.fields["cover"].widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
+        if not settings.COVER_UPLOADS:
+            del self.fields["cover"]
         self._style_fields()
 
     def _coordinate(self, name):

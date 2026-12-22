@@ -65,7 +65,7 @@ def _form_page(
 ):
     """Render the shared organizer form. `sections` groups fields under headings; without it the form is flat."""
     grouped = [
-        {"title": name, "hint": hint, "fields": [form[f] for f in field_names]}
+        {"title": name, "hint": hint, "fields": [form[f] for f in field_names if f in form.fields]}
         for name, hint, field_names in (sections or ())
     ]
     return render(request, "web/manage/form.html", {

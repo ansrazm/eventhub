@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from rest_framework import serializers
 
 from .exceptions import ScheduleConflict
@@ -25,6 +26,12 @@ class EventSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "organizer", "created_at", "updated_at")
         extra_kwargs = {"capacity": {"min_value": 1}}
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not settings.COVER_UPLOADS:
+            fields["cover"].read_only = True
+        return fields
 
     def _confirmed(self, obj):
         # `registered_count` is annotated by the view (no N+1); fall back to a query
